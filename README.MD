@@ -54,7 +54,7 @@ pnpm build                        # 生成 dist/，无需 Docker
 
 完整维护原则见 [项目维护与发布边界](docs/project-maintenance-and-release.md)，当前组件部署与功能激活状态统一从 [当前生产状态](docs/current-production.md) 进入，普通增量升级优先使用 [PocketBase 人工闸门发布程序](docs/pocketbase-release-program.md)，生产迁移与回退遵循 [后端发布安全规范](docs/backend-release-safety.md)。带日期的发布记录只保留当时审计事实；生产操作前仍须重新核对线上状态。
 
-2026-11-26 19:15:38 +08:00，场次进度订阅后端进入 `recorded` revision 15。两个新增私有表为空，生产健康及认证探针通过。进度 Push 保持关闭。 [当前生产状态](docs/current-production.md)
+2026-12-02 15:14:19 +08:00，来信归档后端进入 `recorded` revision 14。星海信笺和场次线索归档已上线。本轮无迁移，保留已启用的进度 Push 配置。 [当前生产状态](docs/current-production.md)
 
 ## 后端源码与可选验收
 

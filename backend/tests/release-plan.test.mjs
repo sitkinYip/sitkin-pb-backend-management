@@ -318,22 +318,27 @@ const pushRuntime = {
   secretHostPath: "/opt/1panel/secrets/questions-game-v1/starward-harmony-push.json",
   secretContainerPath: "/run/secrets/starward-harmony-push.json", recordedComposeSha256: digest("f"),
 };
-test("both preserved Push profiles require the exact declaration and forbid executor activation in JS and Python", () => {
+test("preserved Push profiles require the exact declaration and forbid executor activation in JS and Python", () => {
   const cases = [];
-  for (const profile of ["harmony-push-production-v1", "harmony-push-production-v2"]) {
+  for (const profile of [
+    "harmony-push-production-v1",
+    "harmony-push-production-v2",
+    "harmony-push-production-v3",
+  ]) {
     const plan = planFixture();
     plan.production.pushRuntime = { ...pushRuntime, profile };
     assert.deepEqual(validateReleasePlan(plan), plan);
     cases.push({ plan, valid: true });
     for (const mutate of [
       (p) => delete p.production.pushRuntime.profile,
-      ...[null, true, false, 0, 1, [], {}, "harmony-push-production-v3"].map((value) =>
+      ...[null, true, false, 0, 1, [], {}, "harmony-push-production-v4"].map((value) =>
         (p) => { p.production.pushRuntime.profile = value; }),
       (p) => p.production.pushRuntime.secretHostPath += ".other",
       (p) => p.production.pushRuntime.secretContainerPath = "/pb/pb_data/key.json",
       (p) => p.production.pushRuntime.recordedComposeSha256 = "",
       (p) => p.production.pushRuntime.projectId = 101000000000000001,
       (p) => p.production.pushRuntime.approved = true,
+      (p) => p.production.pushRuntime.progressApproved = "1",
       (p) => p.production.pushRuntime.enabled = true,
       (p) => p.activation.executorMayActivate = true,
       (p) => p.activation.executorMayActivate = 0,

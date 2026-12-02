@@ -176,6 +176,40 @@ export interface GameHome {
   rewards: { items: GameReward[] };
   notifications: { items: GameNotification[] };
 }
+export type MailboxArchiveCategory = "star_letters" | "session_clues";
+export interface StarLetterArchiveItem {
+  id: string;
+  assignmentId: string;
+  contentId: string;
+  title: string;
+  description: string;
+  sessionTitle: string;
+  sentAt: string;
+  origin: "grant" | "finale";
+}
+export interface SessionClueArchiveItem {
+  id: string;
+  assignmentId: string;
+  clueId: string;
+  sessionTitle: string;
+  title: string;
+  unlockedAt: string;
+}
+export type MailboxArchivePage =
+  | {
+      category: "star_letters";
+      items: StarLetterArchiveItem[];
+      nextCursor: string | null;
+    }
+  | {
+      category: "session_clues";
+      items: SessionClueArchiveItem[];
+      nextCursor: string | null;
+    };
+export interface SessionClueArchiveDetail {
+  item: SessionClueArchiveItem;
+  clue: GameClue;
+}
 export const GAME_NOTIFICATION_READ_BATCH_LIMIT = 200;
 export interface GameNotificationReadAllInput {
   ids: string[];

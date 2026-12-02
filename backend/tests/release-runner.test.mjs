@@ -1033,7 +1033,11 @@ with tempfile.TemporaryDirectory(prefix="questions-backup-live-gate-") as backup
 `);
 });
 
-for (const [profile, approved] of [["harmony-push-production-v1", "0"], ["harmony-push-production-v2", "1"]]) {
+for (const [profile, approved, progressApproved] of [
+  ["harmony-push-production-v1", "0", false],
+  ["harmony-push-production-v2", "1", false],
+  ["harmony-push-production-v3", "1", true],
+]) {
 test(`Push runtime ${profile} preserves only the exact production env and RO secret, while isolated jobs cannot inherit it`, () => {
   runPython(String.raw`
 import copy, inspect
@@ -1045,9 +1049,14 @@ production = {"composeService": "pocketbase", "dataHostPath": "/opt/1panel/apps/
 plan = {"production": production, "source": {"composeSha256": "b" * 64}}
 env = runner._push_runtime_environment(push)
 approved = ${JSON.stringify(approved)}
-assert env == {"STARWARD_PUSH_ENABLED":"1","STARWARD_PUSH_TEST_MODE":"0",
+progress_approved = ${progressApproved ? "True" : "False"}
+progress_key = "STARWARD_PUSH_PROGRESS_APPROVED"
+expected = {"STARWARD_PUSH_ENABLED":"1","STARWARD_PUSH_TEST_MODE":"0",
  "STARWARD_PUSH_SUBSCRIPTION_APPROVED":approved,"STARWARD_PUSH_PROJECT_ID":"101000000000000001",
  "STARWARD_PUSH_SERVICE_ACCOUNT_FILE":"/run/secrets/starward-harmony-push.json"}
+if progress_approved:
+    expected[progress_key] = "1"
+assert env == expected
 volumes = [{"type":"bind", "source":production["dataHostPath"],"target":"/pb/pb_data","bind":{"create_host_path":False}},
  {"type":"bind","source":runner.PUSH_SECRET_HOST,"target":runner.PUSH_SECRET_CONTAINER,"read_only":True,"bind":{"create_host_path":False}}]
 config = {"services":{"pocketbase":{"environment":env,"volumes":volumes}}}
@@ -1092,6 +1101,12 @@ for unsafe in [True,False,0,1,None,[],{},"true","false","2",""]:
     try:runner._verify_compose_push_contract(plan,invalid)
     except runner.ReleaseError as error:assert error.code=="invalid_compose"
     else:raise AssertionError("non-canonical approval accepted: "+repr(unsafe))
+for unsafe in [True,False,0,1,None,"0","true","2",""] + ([] if progress_approved else ["1"]):
+    invalid=copy.deepcopy(config)
+    invalid["services"]["pocketbase"]["environment"][progress_key]=unsafe
+    try:runner._verify_compose_push_contract(plan,invalid)
+    except runner.ReleaseError as error:assert error.code=="invalid_compose"
+    else:raise AssertionError("unexpected progress approval accepted: "+repr(unsafe))
 for change in ["write-secret","other-source","third-mount"]:
     value=copy.deepcopy(mounts)
     if change=="write-secret": value[1]["RW"]=True
@@ -1108,10 +1123,11 @@ runner._run=lambda args,**kw:commands.append(args)
 runner._docker_inspect_container=lambda name:{"Image":"sha256:"+"c"*64,"State":{"Running":False}}
 plan["artifact"]={"targetImageConfigDigest":"sha256:"+"c"*64}
 runner._create_data_job(plan,"isolated","/isolated/pb_data",["migrate","up"])
-command=commands[0]
-assert command[command.index("--network")+1]=="none"
-assert command.count("--mount")==1 and "type=bind,source=/isolated/pb_data,target=/pb/pb_data" in command
-assert not any("STARWARD_PUSH" in x or "secret" in x for x in command)
+runner._create_data_job(plan,"restore","/isolated/pb_data",["serve"])
+for command in commands:
+    assert command[command.index("--network")+1]=="none"
+    assert command.count("--mount")==1 and "type=bind,source=/isolated/pb_data,target=/pb/pb_data" in command
+    assert not any("STARWARD_PUSH" in x or "secret" in x for x in command)
 assert "STARWARD_PUSH_" in inspect.getsource(runner._require_image_runtime_config)
 # Real image config validation rejects baked-in activation before executing any job.
 image={"Entrypoint":["/pb/pocketbase"],"Cmd":["serve","--http=0.0.0.0:8090","--dir=/pb/pb_data","--hooksDir=/pb/pb_hooks","--migrationsDir=/pb/pb_migrations","--automigrate=false"],"WorkingDir":"/pb","ExposedPorts":{"8090/tcp":{}},"Env":["PATH=/usr/bin"]}
@@ -1122,15 +1138,20 @@ container["Config"]["Labels"]={"com.docker.compose.service":"pocketbase","com.do
 container["Config"]["Healthcheck"]={"Test":["CMD","wget","-q","-O","/dev/null","http://127.0.0.1:8090/api/health"],"Interval":15000000000,"Timeout":5000000000,"StartPeriod":15000000000,"Retries":3}
 runner._verify_container_runtime_contract(plan,container)
 opposite="1" if approved=="0" else "0"
-for altered in [[],True,[True],[{}],container["Config"]["Env"]+["STARWARD_PUSH_ENABLED=1"],[entry.replace("SUBSCRIPTION_APPROVED="+approved,"SUBSCRIPTION_APPROVED="+opposite) for entry in container["Config"]["Env"]]]:
+original = container["Config"]["Env"]
+altered_progress = [entry for entry in original if not entry.startswith(progress_key+"=")]
+altered_progress.append(progress_key+"="+("0" if progress_approved else "1"))
+for altered in [[],True,[True],[{}],original+["STARWARD_PUSH_ENABLED=1"],altered_progress,[entry.replace("SUBSCRIPTION_APPROVED="+approved,"SUBSCRIPTION_APPROVED="+opposite) for entry in original]]:
     wrong=copy.deepcopy(container);wrong["Config"]["Env"]=altered
     try:runner._verify_container_runtime_contract(plan,wrong)
     except runner.ReleaseError as error:assert error.code=="container_mismatch"
     else:raise AssertionError("drifted production Push env accepted")
-image["Env"].append("STARWARD_PUSH_ENABLED=1")
-try: runner._require_image_runtime_config(image)
-except runner.ReleaseError as error: assert error.code=="image_mismatch"
-else: raise AssertionError("Push activation baked into the image accepted")
+for flag in ["STARWARD_PUSH_ENABLED=1", progress_key+"=1"]:
+    invalid=copy.deepcopy(image)
+    invalid["Env"].append(flag)
+    try: runner._require_image_runtime_config(invalid)
+    except runner.ReleaseError as error: assert error.code=="image_mismatch"
+    else: raise AssertionError("Push activation baked into the image accepted")
 `);
 });
 }
@@ -1138,7 +1159,7 @@ else: raise AssertionError("Push activation baked into the image accepted")
 test("Push runtime refuses missing, non-string and unknown preservation profiles", () => {
   runPython(String.raw`
 ${loadRunner}
-for value in [None, True, False, 0, 1, [], {}, "harmony-push-production-v3"]:
+for value in [None, True, False, 0, 1, [], {}, "harmony-push-production-v4"]:
     try:runner._push_runtime_environment({"profile":value,"projectId":"101000000000000001"})
     except runner.ReleaseError as error:assert error.code=="invalid_schema"
     else:raise AssertionError("unsupported preservation profile accepted: "+repr(value))

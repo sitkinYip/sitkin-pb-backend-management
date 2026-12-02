@@ -1,16 +1,16 @@
 # 当前生产状态
 
-最后同步为 2026-11-26 19:15:38 +08:00。场次进度订阅后端发布完成 `recorded` revision 15，最终只读复核一致。 [本次发布记录](progress-watches-deployment-20261126.md) · [上次主界面聚合与批量已读发布](home-unread-deployment-20261126.md)
+最后同步为 2026-12-02 15:14:19 +08:00。来信归档后端已进入 `recorded` revision 14，最终只读复核通过。 [发布记录](mailbox-archive-deployment-20261202.md) · [进度 Push 独立启用记录](harmony-progress-push-activation-20261126.md)
 
 | 组件 | 当前状态 |
 | --- | --- |
-| PocketBase | `questions-pocketbase:0.40.1-progress-watches-20261126-amd64` 已上线，支持场次进度授权、订阅与详情 |
-| 数据库 | 进度迁移已执行，两张新增私有表为空。19 条账本、43 个集合、48 张表通过核验 |
-| 运行健康 | 同一目标容器健康且零重启。HTTPS 健康 200，七条匿名探针 401 |
-| 正式 Push | 旅途继续沿用 `harmony-push-production-v2`。新的进度 Push 保持关闭 |
-| 客户端和管理端 | 分别使用各自的发布记录。本轮上线范围为后端 |
+| PocketBase | `questions-pocketbase:0.40.1-mailbox-archive-20261202-amd64` 已上线，提供星海信笺和场次线索的私有分页归档及组合线索详情 |
+| 数据库 | 本轮无迁移。19 条迁移账本、43 个集合和 48 张表通过核验 |
+| 运行健康 | 同一目标容器健康且零重启。HTTPS 健康 200，九条匿名认证探针 401 |
+| 正式 Push | 保留 `harmony-push-production-v3`，旅途和进度 Push 服务端开关已启用。华为跨玩家答题通知场景的权益范围及实际送达另行验证 |
+| 客户端和管理端 | 本轮只发布后端。鸿蒙、Web 和运营台各自记录发布状态 |
 
-生产镜像 config digest 为 `sha256:4dc4f2d99e0bb2f7f695561fc5e11e5b45a2326152d932715a3e0b878af021a4`，Compose SHA256 为 `8b46dcd1b88f150710590889f209485bd2ae02a537dd9fb01538cf49887d4496`，根 release.json SHA256 为 `a150fddf970c7fef553a3360caf66e875474e4434ca920c0869b2e00a10a1c56`，根校验清单 SHA256 为 `5d7d097c9457c1b136d2652f4d73f45af6575ffbf6d1460267826e8cef259983`。
+生产镜像 config digest 为 `sha256:7700e00e73011e93b16c18518e67847b923dca26033d2f4331c88e6b7fea882d`，Compose SHA256 为 `44c536dcaf0cc54e5a009e3e8d8c4650c60482f8316e6e0b0730ae978a4a97ae`，根 release.json SHA256 为 `35004eb2f9d476bbffdfc56ac9fb3c3ea9915c278d553a0727b24bdb2fe98153`，根校验清单 SHA256 为 `a16df4f8b19af0d397f6da63615e77f55a52940186a1a6955e0e0098c15c5fc3`。
 
 ## 2026-11-20 推送标题发布历史快照
 

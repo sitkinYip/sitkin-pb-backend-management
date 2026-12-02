@@ -59,8 +59,12 @@ CONTEXT_EVOLUTION = {"collection": CONTEXT_TABLE, "sessionRequired": False,
 PUSH_SECRET_HOST = "/opt/1panel/secrets/questions-game-v1/starward-harmony-push.json"
 PUSH_SECRET_CONTAINER = "/run/secrets/starward-harmony-push.json"
 # Profiles preserve a previously reviewed runtime; they never activate Push.
-PUSH_RUNTIME_APPROVALS = {"harmony-push-production-v1": "0",
-                          "harmony-push-production-v2": "1"}
+PUSH_RUNTIME_APPROVALS = {
+    "harmony-push-production-v1": {"STARWARD_PUSH_SUBSCRIPTION_APPROVED": "0"},
+    "harmony-push-production-v2": {"STARWARD_PUSH_SUBSCRIPTION_APPROVED": "1"},
+    "harmony-push-production-v3": {"STARWARD_PUSH_SUBSCRIPTION_APPROVED": "1",
+                                  "STARWARD_PUSH_PROGRESS_APPROVED": "1"},
+}
 SOURCE_MANIFEST_ALGORITHM = "sha256"
 RELEASE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{7,63}$")
 SAFE_FILE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -1774,8 +1778,9 @@ def _push_runtime_environment(push):
     _require(isinstance(profile, str) and profile in PUSH_RUNTIME_APPROVALS,
              "invalid_schema", "Unsupported existing Push runtime profile.")
     return {"STARWARD_PUSH_ENABLED": "1", "STARWARD_PUSH_TEST_MODE": "0",
-            "STARWARD_PUSH_SUBSCRIPTION_APPROVED": PUSH_RUNTIME_APPROVALS[profile], "STARWARD_PUSH_PROJECT_ID": push["projectId"],
-            "STARWARD_PUSH_SERVICE_ACCOUNT_FILE": PUSH_SECRET_CONTAINER}
+            "STARWARD_PUSH_PROJECT_ID": push["projectId"],
+            "STARWARD_PUSH_SERVICE_ACCOUNT_FILE": PUSH_SECRET_CONTAINER,
+            **PUSH_RUNTIME_APPROVALS[profile]}
 
 
 def _verify_compose_push_contract(plan, config):

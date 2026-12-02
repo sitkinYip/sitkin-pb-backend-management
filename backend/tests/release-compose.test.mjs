@@ -8,7 +8,7 @@ import { createComposeCandidate, digestBytes } from "../scripts/lib/release-plan
 const runnerPath = path.resolve(import.meta.dirname, "../deploy/1panel/release-runner.py");
 const example = JSON.parse(readFileSync(new URL("../deploy/1panel/release-plan.example.json", import.meta.url), "utf8"));
 
-function fixture(profile, approved) {
+function fixture(profile, approved, progressApproved) {
   const plan = structuredClone(example);
   plan.production.pushRuntime = {
     profile, projectId: "101000000000000001",
@@ -23,6 +23,7 @@ function fixture(profile, approved) {
       STARWARD_PUSH_SUBSCRIPTION_APPROVED: approved,
       STARWARD_PUSH_PROJECT_ID: "101000000000000001",
       STARWARD_PUSH_SERVICE_ACCOUNT_FILE: "/run/secrets/starward-harmony-push.json",
+      ...(progressApproved === undefined ? {} : { STARWARD_PUSH_PROGRESS_APPROVED: progressApproved }),
     },
     volumes: [
       { type: "bind", source: plan.production.dataHostPath, target: "/pb/pb_data", bind: { create_host_path: false } },
@@ -34,9 +35,13 @@ function fixture(profile, approved) {
   return { plan, runnerPath, sourceConfig, candidateConfig };
 }
 
-for (const [profile, approved] of [["harmony-push-production-v1", "0"], ["harmony-push-production-v2", "1"]]) {
+for (const [profile, approved, progressApproved] of [
+  ["harmony-push-production-v1", "0"],
+  ["harmony-push-production-v2", "1"],
+  ["harmony-push-production-v3", "1", "1"],
+]) {
   test(`local packaging ${profile} verifies both frozen Compose profiles with the frozen runner`, () => {
-    const value = fixture(profile, approved);
+    const value = fixture(profile, approved, progressApproved);
     assert.doesNotThrow(() => verifyPreservedComposeRuntime(value));
     for (const side of ["sourceConfig", "candidateConfig"]) {
       for (const unsafe of [approved === "0" ? "1" : "0", null, true, false, 0, 1, "true", ""]) {
@@ -47,6 +52,14 @@ for (const [profile, approved] of [["harmony-push-production-v1", "0"], ["harmon
       for (const mutate of [
         (service) => delete service.environment.STARWARD_PUSH_SUBSCRIPTION_APPROVED,
         (service) => service.environment.STARWARD_PUSH_OTHER = "1",
+        ...(progressApproved === undefined
+          ? [(service) => { service.environment.STARWARD_PUSH_PROGRESS_APPROVED = "1"; }]
+          : [
+              (service) => delete service.environment.STARWARD_PUSH_PROGRESS_APPROVED,
+              (service) => { service.environment.STARWARD_PUSH_PROGRESS_APPROVED = "0"; },
+              (service) => { service.environment.STARWARD_PUSH_PROGRESS_APPROVED = 1; },
+              (service) => { service.environment.STARWARD_PUSH_PROGRESS_APPROVED = true; },
+            ]),
         (service) => service.volumes[1].read_only = false,
         (service) => service.volumes[1].read_only = 1,
         (service) => service.volumes[1].source += ".other",
@@ -61,11 +74,12 @@ for (const [profile, approved] of [["harmony-push-production-v1", "0"], ["harmon
   });
 
   test(`candidate generation ${profile} changes only the exact image line and preserves env, secret and line endings`, () => {
-    const { plan } = fixture(profile, approved);
+    const { plan } = fixture(profile, approved, progressApproved);
     const source = [
       "# Exact reviewed Compose bytes",
       "services:", "  pocketbase:", `    image: ${plan.source.imageTag}`,
       "    environment:", `      STARWARD_PUSH_SUBSCRIPTION_APPROVED: \"${approved}\"`,
+      ...(progressApproved === undefined ? [] : [`      STARWARD_PUSH_PROGRESS_APPROVED: \"${progressApproved}\"`]),
       "      STARWARD_PUSH_ENABLED: \"1\"", "      STARWARD_PUSH_TEST_MODE: \"0\"",
       "    volumes:", `      - type: bind`,
       `        source: ${plan.production.pushRuntime.secretHostPath}`,

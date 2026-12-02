@@ -7,6 +7,8 @@ description: 准备、检查、执行或恢复 Sitkin 答题服务在 1Panel 上
 
 本 Skill 只处理真实生产 PocketBase、SQLite、容器和 `pb_data`。相对本 Skill 的仓库根为 `../../..`。开发、打包、生产连接、停服、迁移、切换和业务写入分别授权。
 
+从新工作树发版时，同时核对原仓库最新生产记录和独立运行配置记录。用只读盘点锚定实际 Compose，把历史根清单中的 Compose 摘要单独保留。发布后将当前 Compose、生产指针和已验证的发布工具同步到原仓库。
+
 ## 先选择模式
 
 所有模式先完整读取 `../../../docs/current-production.md` 和 `../../../docs/backend-release-safety.md`，检查实际状态与文档是否一致，然后按需加载：

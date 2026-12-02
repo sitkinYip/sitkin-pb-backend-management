@@ -9,6 +9,7 @@ const pushSettings = require(`${__hooks}/lib/push-settings.js`);
 const subscriptions = require(`${__hooks}/lib/push-subscriptions.js`);
 const journeySubscription = require(`${__hooks}/lib/push-journey-subscription.js`);
 const progressWatches = require(`${__hooks}/lib/progress-watches.js`);
+const mailboxArchive = require(`${__hooks}/lib/mailbox-archive.js`);
 function readBody(e) {
   return JSON.parse(JSON.stringify(e.requestInfo().body || {}));
 }
@@ -362,6 +363,9 @@ function handle(e, explicitPath) {
   }
   if (path === "assignments" && method === "GET")
     return assignments(e.app, db.actor(e.app, e).id);
+  if (path === "mailbox/archive" && method === "GET") return mailboxArchive.list(e);
+  if (method === "GET" && parts[0] === "mailbox" && parts[1] === "session-clues" && parts.length === 3)
+    return mailboxArchive.clue(e, parts[2]);
   if (parts[0] === "assignments" && parts[1]) {
     if (parts.length === 3 && parts[2] === "push-subscription") {
       if (method === "GET") return subscriptions.read(e, parts[1]);

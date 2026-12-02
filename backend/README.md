@@ -1,6 +1,6 @@
 # Questions 游戏后端
 
-2026-11-26 19:15:38 +08:00，场次进度订阅后端进入 `recorded` revision 15。正式迁移新增两个私有空表，进度 Push 保持关闭。 [当前生产状态](../docs/current-production.md)
+2026-12-02 15:14:19 +08:00，来信归档后端进入 `recorded` revision 14。本轮无迁移，保留独立启用的进度 Push 配置。 [当前生产状态](../docs/current-production.md)
 
 固定 PocketBase **0.40.1**，原生 JS hooks + SQLite 事务，无额外常驻 Node 服务。Node 24 仅用于开发、测试和部署辅助脚本。api.sitkin.top 代理到 `questions-game-v1` 的 127.0.0.1:8090，生产保持 `--automigrate=false`。下方 v1/v1.1 初始化步骤是历史参考，不得再次初始化现有库或对旧实例执行新迁移。
 
@@ -28,6 +28,12 @@
 玩家与工作人员使用独立认证集合。注册与直接写业务集合关闭；所有结算由服务器在事务内完成。请求 ID、唯一索引和经验流水防止双击、网络重试及并发重复发奖。填空题可按配置执行精确匹配或“包含全部关键词”，题目分组仅进入管理端目录；没有设置的旧题保持 `exact + 其他`。题面、答案和匹配模式继续受线上场次引用锁保护，分组可通过独立归类接口维护。功能激活和生产写入验收仍单独记录。
 
 “全部用户”是下发时所有有效玩家的快照，不自动覆盖日后新建账号。同系列进行中的任务跳过；已完成默认跳过，勾选重新下发才创建新任务并再次正常获得经验、奖品。等级只在每次新任务首次入场检查。
+
+### 玩家来信归档
+
+`GET /api/questions/v1/mailbox/archive` 按 `category=star_letters` 或 `category=session_clues` 返回当前玩家一页摘要。默认 24 条，`limit` 范围为 1–50。下一页传回完整的 `nextCursor`，为空时到达末页。游标绑定玩家和分类，失效时从第一页重新读取。
+
+星海信笺使用原有场次内剧情接口阅读正文。`GET /api/questions/v1/mailbox/session-clues/{assignmentId}` 重新校验授权，返回该场次当前可读的组合线索。两类归档使用现有授权记录，查询只读。
 
 ## 可选：隔离后端测试（Docker）
 
@@ -72,7 +78,7 @@ VITE_POCKET_BASE_HOST=http://127.0.0.1:8090 pnpm exec vite --host 127.0.0.1 --po
 
 ## 正式环境状态
 
-生产使用 `deploy/1panel/compose.production.yaml` 的回环 8090，镜像为 `questions-pocketbase:0.40.1-progress-watches-20261126-amd64`。场次进度迁移、运行健康和认证探针均已通过。 [本次发布记录](../docs/progress-watches-deployment-20261126.md)
+生产使用 `deploy/1panel/compose.production.yaml` 的回环 8090，镜像为 `questions-pocketbase:0.40.1-mailbox-archive-20261202-amd64`。归档后端、运行健康和认证探针均已通过发布核验。 [本次发布记录](../docs/mailbox-archive-deployment-20261202.md)
 
 以下均为首次替换部署的历史和后续演练参考，不代表当前版本或当前待办，勿再次初始化生产库。
 

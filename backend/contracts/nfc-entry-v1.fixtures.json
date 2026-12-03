@@ -1,0 +1,403 @@
+{
+  "origin": "https://invite.example.com",
+  "valid": [
+    {
+      "id": "P01-basic",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "DemoPass2026",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P01-id-and-account-bounds",
+      "fields": {
+        "account": "azzzzzzzzzzzzzzzzzzzzzzzzzzzz._-",
+        "initialPassword": "TestPass10",
+        "assignmentId": "Ab_9-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=azzzzzzzzzzzzzzzzzzzzzzzzzzzz._-&initialPassword=TestPass10&assignmentId=Ab_9-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "id": "P02-reserved",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "Nfc+&=%#2026_Test",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=Nfc%2B%26%3D%25%232026_Test&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P02-spaces-question",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "  Keep Case?2026  ",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=%20%20Keep%20Case%3F2026%20%20&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P03-literal-percent",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "Literal%26Pass2026",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=Literal%2526Pass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-minimum-units",
+      "fields": {
+        "account": "a_0",
+        "initialPassword": "Abcde12345",
+        "assignmentId": "Z"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=a_0&initialPassword=Abcde12345&assignmentId=Z"
+    },
+    {
+      "id": "P06-max-units",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-71-units-72-bytes",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%C3%A9&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-bmp-72-bytes",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "星星星星星星星星星星星星星星星星星星星星星星星星",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-pairs-72-bytes",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "🌟🌟🌟🌟🌟🌟🌟🌟🌟🌟🌟🌟🌟🌟🌟🌟🌟🌟",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F&assignmentId=a1b2c3d4e5f6g7h"
+    }
+  ],
+  "invalid": [
+    {
+      "id": "P04-host",
+      "url": "https://other.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P04-host-suffix",
+      "url": "https://invite.example.com.other.test/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P04-scheme",
+      "url": "http://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P04-path",
+      "url": "https://invite.example.com/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P04-path-case",
+      "url": "https://invite.example.com/NFC/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P04-trailing-slash",
+      "url": "https://invite.example.com/nfc/invite/?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P04-dot-segment",
+      "url": "https://invite.example.com/other/../nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P04-encoded-dot-segment",
+      "url": "https://invite.example.com/other/%2e%2e/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P04-double-slash",
+      "url": "https://invite.example.com//nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P04-username",
+      "url": "https://demo@invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P04-userinfo",
+      "url": "https://demo:fake@invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P04-empty-userinfo",
+      "url": "https://@invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P04-port",
+      "url": "https://invite.example.com:8443/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P04-backslash",
+      "url": "https://invite.example.com\\nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P04-fragment",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h#test"
+    },
+    {
+      "id": "P04-empty-fragment",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h#"
+    },
+    {
+      "id": "P04-version",
+      "url": "https://invite.example.com/nfc/invite?v=2&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P05-missing-v",
+      "url": "https://invite.example.com/nfc/invite?account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P05-repeated-v",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h&v=1"
+    },
+    {
+      "id": "P05-empty-v",
+      "url": "https://invite.example.com/nfc/invite?v=&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P05-missing-account",
+      "url": "https://invite.example.com/nfc/invite?v=1&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P05-repeated-account",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h&account=demo_guest"
+    },
+    {
+      "id": "P05-empty-account",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P05-missing-initialPassword",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P05-repeated-initialPassword",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h&initialPassword=DemoPass2026"
+    },
+    {
+      "id": "P05-empty-initialPassword",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P05-missing-assignmentId",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026"
+    },
+    {
+      "id": "P05-repeated-assignmentId",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P05-empty-assignmentId",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId="
+    },
+    {
+      "id": "P05-unknown-redirect",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h&redirect=demo"
+    },
+    {
+      "id": "P05-unknown-apiBaseURL",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h&apiBaseURL=demo"
+    },
+    {
+      "id": "P05-unknown-returnTo",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h&returnTo=demo"
+    },
+    {
+      "id": "P05-unknown-token",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h&token=demo"
+    },
+    {
+      "id": "P05-unknown-skipPrivacy",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h&skipPrivacy=demo"
+    },
+    {
+      "id": "P05-alias",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&password=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P05-encoded-name",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h&%61ccount=demo_guest"
+    },
+    {
+      "id": "P05-missing-equals",
+      "url": "https://invite.example.com/nfc/invite?v&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P05-empty-segment",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h&"
+    },
+    {
+      "id": "P05-percent",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026%&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P05-short-escape",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026%2&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P05-bad-hex",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026%GG&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P05-bad-utf8",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026%C3%28&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P05-truncated-utf8",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026%F0%9F&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P05-surrogate-utf8",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026%ED%A0%80&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-password-short",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "abc123456",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=abc123456&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-password-72-units",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-password-73-bytes",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "星星星星星星星星星星星星星星星星星星星星星星星星x",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9F%E6%98%9Fx&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-password-nul",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "Example\u0000Pass2026",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=Example%00Pass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-password-tab",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "Example\tPass2026",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=Example%09Pass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-password-newline",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "Example\nPass2026",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=Example%0APass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-password-us",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "Example\u001fPass2026",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=Example%1FPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-password-del",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "ExamplePass2026",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=Example%7FPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-short-account",
+      "fields": {
+        "account": "x1",
+        "initialPassword": "DemoPass2026",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=x1&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-long-account",
+      "fields": {
+        "account": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "initialPassword": "DemoPass2026",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-account-prefix",
+      "fields": {
+        "account": ".guest",
+        "initialPassword": "DemoPass2026",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=.guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-account-space",
+      "fields": {
+        "account": "demo guest",
+        "initialPassword": "DemoPass2026",
+        "assignmentId": "a1b2c3d4e5f6g7h"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo%20guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-assignment-length",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "DemoPass2026",
+        "assignmentId": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+      "id": "P06-assignment-slash",
+      "fields": {
+        "account": "demo_guest",
+        "initialPassword": "DemoPass2026",
+        "assignmentId": "abc/def"
+      },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=abc%2Fdef"
+    },
+    {
+      "id": "P06-over-2048",
+      "url": "https://invite.example.com/nfc/invite?v=1&account=%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    }
+  ]
+}

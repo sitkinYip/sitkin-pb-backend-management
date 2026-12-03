@@ -69,9 +69,9 @@ verifier `additive-empty-collections-v1` 仍只支持没有新迁移，或只新
 
 ## 1. 只读盘点
 
-先用用户自己的 `server.command` 建立 ControlMaster，并保持窗口打开。控制器只复用这个 socket，不会在失效时退回密码、密钥或新的普通 SSH 登录。
+先建立专用 SSH 连接（ControlMaster），保持它的窗口打开。macOS 用本机的 `server.command`。Windows 家庭电脑先完成家庭来源登记，再按本节的 WSL 步骤建立连接。控制器通过 `--socket` 复用这条连接。[Windows 家庭网络白名单](project-maintenance-and-release.md#windows-家庭网络白名单) · [Windows 上的发布连接](#windows-上的发布连接)
 
-在仓库根使用绝对路径运行：
+在仓库根使用绝对路径运行，下面的 `--socket` 是 macOS 路径示例。请替换为本次连接的实际路径。
 
 ```sh
 pnpm release:pocketbase inventory \
@@ -81,6 +81,40 @@ pnpm release:pocketbase inventory \
 ```
 
 `inventory` 是唯一接受 pending 计划的命令，也只能执行路径和字节都与当前 Git `HEAD` 完全一致的 runner；未提交、已暂存但尚未进入 HEAD 或工作树被修改的 runner 都拒绝远端执行。把输出中的实际 hostname、machine-id 摘要、image tag/ID、Compose 和根发布材料摘要、迁移账本以及迁移文件集合人工核回计划；任何无法解释的差异都先停止。
+
+### Windows 上的发布连接
+
+日常验证密码登录用 PowerShell 的 `ssh.exe` 即可。需要从 Windows 运行本仓库的发布程序时，用 WSL 2 的 Ubuntu 提供 Linux OpenSSH 和 Unix socket。办公 Mac 的 `server.command` 使用 macOS 路径，并已被 Git 忽略。家用电脑可以直接使用下面的命令。
+
+1. 已有 WSL 2 Ubuntu 的电脑，直接打开「Ubuntu」终端。首次安装，在管理员 PowerShell 运行 `wsl --install -d Ubuntu`，按提示重启并初始化 Ubuntu 用户。后面的命令在 Ubuntu 的 Bash 里执行。[微软 WSL 安装说明](https://learn.microsoft.com/zh-cn/windows/wsl/install)
+2. 在第一个 Ubuntu 窗口粘贴整段，按提示输入 ECS 的公网 IPv4。WSL 有自己的主机指纹记录。首次连接时，将 ED25519 指纹和阿里云云助手查到的 `SHA256:…` 核对，一致后输入 `yes`，再在终端输入 root 密码。
+
+   ```bash
+   (
+     set -eu
+     umask 077
+     read -r -p '粘贴河源 ECS 实例的公网 IPv4 > ' ecs_ipv4
+     socket_dir="$HOME/.ssh/sitkin-pb-release"
+     mkdir -p "$socket_dir"
+     if [[ $(realpath "$socket_dir") != "$socket_dir" || $(stat -c '%u:%a' "$socket_dir") != "$(id -u):700" ]]; then
+       echo '连接目录必须是当前 Ubuntu 用户自己的真实目录，权限为 700。'
+       exit 1
+     fi
+     if [[ -e "$socket_dir/control" || -L "$socket_dir/control" ]]; then
+       echo '连接文件已存在，请先检查原 Ubuntu 窗口。'
+       exit 1
+     fi
+     printf '发布参数  --socket %s/control\n' "$socket_dir"
+     ssh -F /dev/null -4 -M -N -S "$socket_dir/control" \
+       -o ControlPersist=no -o HostKeyAlgorithms=ssh-ed25519 -o StrictHostKeyChecking=ask \
+       -o PreferredAuthentications=password -o ConnectTimeout=15 \
+       -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+       -o PermitLocalCommand=yes -o 'LocalCommand=echo SSH_OK' \
+       -p 22 "root@$ecs_ipv4"
+   )
+   ```
+
+3. 看到 `SSH_OK` 后保持窗口打开。用同一个 Ubuntu 用户打开第二个窗口，在仓库根目录用 **WSL 内的 Linux 版 Node.js 和 pnpm** 运行上面的 `inventory`。将命令示例中的 `--socket` 和后面的路径一起替换为第一个窗口打印的发布参数，`--plan` 和 `--runner` 也填 WSL 中的实际绝对路径。结束维护后，在第一个窗口按 `Ctrl+C` 关闭连接。
 
 ## 2. 在有 Docker 的环境冻结制品
 

@@ -1,8 +1,21 @@
 # 当前生产状态
 
-2026-12-03 北京时间 12:58:46，后台管理员账号版本进入 `recorded` revision 15。独立复核确认生产健康、正式镜像和根发布材料均匹配。 [账号管理发布与授权记录](admin-accounts-deployment-20261203.md)
+2026-12-03 17:52:18 +08:00，短链邀请函后端 `game-invitations-20261203` 进入 `recorded` revision 15。17:53:03 的只读复核通过，根发布材料校验一致，无未决发布操作。 [短链邀请函发布记录](game-invitations-deployment-20261203.md)
 
 | 组件 | 当前状态 |
+| --- | --- |
+| PocketBase | `questions-pocketbase:0.40.1-game-invitations-20261203-amd64`，提供邀请函公开只读解析和受保护的管理接口 |
+| 数据库 | `1796290000_game_invitations.js` 入账一次。21 条迁移账本、45 个集合、50 张表，私有 `game_invitations` 为 0 行 |
+| 运行状态 | 同一目标容器健康且零重启，三次不同的连续健康探针成功。HTTPS 健康 200，11 项匿名认证边界均为 401，不存在的邀请短码为 404 并返回 `Cache-Control: no-store` |
+| 正式 Push | 沿用 `harmony-push-production-v3` 及专用只读密钥挂载 |
+| 管理端与玩家端 | 本次生产闸门发布 PocketBase。收尾推送会触发管理端静态发布，线上静态资源以该工作流的验收结果为准。邀请网页和玩家端由各自项目发布 |
+| 短链激活 | 等待 `starward_operations` 验证网页短码解析与应用交接，再批准首条正式邀请函的创建和发放 |
+
+## 2026-12-03 后台账号历史快照
+
+2026-12-03 北京时间 12:58:46，后台管理员账号版本进入 `recorded` revision 15。独立复核确认生产健康、正式镜像和根发布材料均匹配。 [账号管理发布与授权记录](admin-accounts-deployment-20261203.md)
+
+| 组件 | 当时状态 |
 | --- | --- |
 | PocketBase | `questions-pocketbase:0.40.1-admin-accounts-20261203-amd64`，提供管理员资料、改密、账号创建和角色分配接口 |
 | 数据库 | 已核验 20 条迁移账本、44 个集合、49 张表。新增 `game_admin_access` 私有授权集合 |

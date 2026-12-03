@@ -90,6 +90,36 @@
         "assignmentId": "a1b2c3d4e5f6g7h"
       },
       "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F%F0%9F%8C%9F&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P01-launch-only",
+      "fields": { "account": "", "initialPassword": "", "assignmentId": "" },
+      "url": "https://invite.example.com/nfc/invite?v=1"
+    },
+    {
+      "id": "P01-assignment-only",
+      "fields": { "account": "", "initialPassword": "", "assignmentId": "Round_2" },
+      "url": "https://invite.example.com/nfc/invite?v=1&assignmentId=Round_2"
+    },
+    {
+      "id": "P01-account-only",
+      "fields": { "account": "demo_guest", "initialPassword": "", "assignmentId": "" },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest"
+    },
+    {
+      "id": "P05-missing-assignmentId",
+      "fields": { "account": "demo_guest", "initialPassword": "DemoPass2026", "assignmentId": "" },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026"
+    },
+    {
+      "id": "P05-missing-initialPassword",
+      "fields": { "account": "demo_guest", "initialPassword": "", "assignmentId": "a1b2c3d4e5f6g7h" },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P01-account-password-assignment",
+      "fields": { "account": "demo_guest", "initialPassword": "Round+2_Pass", "assignmentId": "Round_2" },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=Round%2B2_Pass&assignmentId=Round_2"
     }
   ],
   "invalid": [
@@ -166,6 +196,18 @@
       "url": "https://invite.example.com/nfc/invite?account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
     },
     {
+      "id": "P05-missing-v-assignment-only",
+      "url": "https://invite.example.com/nfc/invite?assignmentId=Round_2"
+    },
+    {
+      "id": "P05-no-query",
+      "url": "https://invite.example.com/nfc/invite"
+    },
+    {
+      "id": "P05-empty-query",
+      "url": "https://invite.example.com/nfc/invite?"
+    },
+    {
       "id": "P05-repeated-v",
       "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h&v=1"
     },
@@ -178,6 +220,16 @@
       "url": "https://invite.example.com/nfc/invite?v=1&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
     },
     {
+      "id": "P05-password-without-account",
+      "fields": { "initialPassword": "DemoPass2026" },
+      "url": "https://invite.example.com/nfc/invite?v=1&initialPassword=DemoPass2026"
+    },
+    {
+      "id": "P05-password-assignment-without-account",
+      "fields": { "initialPassword": "Round+2_Pass", "assignmentId": "Round_2" },
+      "url": "https://invite.example.com/nfc/invite?v=1&initialPassword=Round%2B2_Pass&assignmentId=Round_2"
+    },
+    {
       "id": "P05-repeated-account",
       "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h&account=demo_guest"
     },
@@ -186,20 +238,12 @@
       "url": "https://invite.example.com/nfc/invite?v=1&account=&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
     },
     {
-      "id": "P05-missing-initialPassword",
-      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&assignmentId=a1b2c3d4e5f6g7h"
-    },
-    {
       "id": "P05-repeated-initialPassword",
       "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h&initialPassword=DemoPass2026"
     },
     {
       "id": "P05-empty-initialPassword",
       "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=&assignmentId=a1b2c3d4e5f6g7h"
-    },
-    {
-      "id": "P05-missing-assignmentId",
-      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=DemoPass2026"
     },
     {
       "id": "P05-repeated-assignmentId",
@@ -349,6 +393,21 @@
         "assignmentId": "a1b2c3d4e5f6g7h"
       },
       "url": "https://invite.example.com/nfc/invite?v=1&account=x1&initialPassword=DemoPass2026&assignmentId=a1b2c3d4e5f6g7h"
+    },
+    {
+      "id": "P06-account-leading-tab",
+      "fields": { "account": "\tdemo_guest" },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=%09demo_guest"
+    },
+    {
+      "id": "P06-blank-account",
+      "fields": { "account": "  " },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=%20%20"
+    },
+    {
+      "id": "P06-password-c1",
+      "fields": { "account": "demo_guest", "initialPassword": "Example\u0085Pass2026" },
+      "url": "https://invite.example.com/nfc/invite?v=1&account=demo_guest&initialPassword=Example%C2%85Pass2026"
     },
     {
       "id": "P06-long-account",

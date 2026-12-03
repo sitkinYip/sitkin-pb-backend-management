@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
+  Checkbox,
   Descriptions,
   Form,
   Input,
@@ -35,6 +36,12 @@ function unavailableReason(task: AdminAssignmentSummary) {
 function NfcResult({ link }: { link: string }) {
   const [copyStatus, setCopyStatus] = useState("");
   const result = useRef<HTMLElement>(null);
+  const params = new URL(link).searchParams;
+  const included = [
+    params.has("account") && "玩家账号",
+    params.has("initialPassword") && "临时密码",
+    params.has("assignmentId") && "目标场次",
+  ].filter(Boolean);
   useEffect(() => {
     result.current?.focus();
   }, [link]);
@@ -53,6 +60,10 @@ function NfcResult({ link }: { link: string }) {
       tabIndex={-1}
       ref={result}
     >
+      <strong>
+        包含：{included.length ? included.join("、") : "仅打开应用"}
+        {included.length > 0 && !params.has("initialPassword") && "（不含密码）"}
+      </strong>
       <label htmlFor="nfc-entry-link">邀请链接</label>
       <Input.TextArea
         id="nfc-entry-link"
@@ -80,7 +91,11 @@ function NfcResult({ link }: { link: string }) {
   );
 }
 
-type Fields = { assignmentId: string; initialPassword: string };
+type Fields = {
+  includeAccount: boolean;
+  assignmentId: string;
+  initialPassword: string;
+};
 
 export function NfcEntryDrawer({
   player,
@@ -90,18 +105,16 @@ export function NfcEntryDrawer({
   onClose: () => void;
 }) {
   const [form] = Form.useForm<Fields>();
+  const includeAccount = Form.useWatch("includeAccount", form) ?? true;
   const [link, setLink] = useState("");
   const [error, setError] = useState("");
   const query = useAdminData<{ items: AdminAssignmentSummary[] }>(
     "/admin/assignments",
   );
-  const tasks = (query.data?.items ?? []).filter(
-    (task) => task.player === player.id,
-  );
-  const ready =
-    !query.loading &&
-    !query.error &&
-    tasks.some((task) => !unavailableReason(task));
+  const tasks =
+    query.loading || query.error
+      ? []
+      : (query.data?.items ?? []).filter((task) => task.player === player.id);
 
   function clearResult() {
     setLink("");
@@ -112,10 +125,12 @@ export function NfcEntryDrawer({
     form.resetFields(["assignmentId"]);
     void query.refresh();
   }
-  function generate({ assignmentId, initialPassword }: Fields) {
+  function generate({ includeAccount, assignmentId, initialPassword }: Fields) {
     clearResult();
-    const task = tasks.find((item) => item.id === assignmentId);
-    if (!ready || !task || unavailableReason(task)) {
+    if (
+      assignmentId &&
+      !tasks.some((task) => task.id === assignmentId && !unavailableReason(task))
+    ) {
       setError("该任务当前不可用于制卡，请刷新并重新选择。");
       return;
     }
@@ -125,7 +140,11 @@ export function NfcEntryDrawer({
       );
       setLink(
         buildNfcEntryUrl(
-          { account: player.account, assignmentId, initialPassword },
+          {
+            account: includeAccount ? player.account : "",
+            initialPassword,
+            assignmentId,
+          },
           origin,
         ),
       );
@@ -144,11 +163,7 @@ export function NfcEntryDrawer({
       extra={
         <Space wrap>
           <Button onClick={onClose}>关闭</Button>
-          <Button
-            type="primary"
-            disabled={!ready}
-            onClick={() => form.submit()}
-          >
+          <Button type="primary" onClick={() => form.submit()}>
             生成链接
           </Button>
         </Space>
@@ -171,14 +186,38 @@ export function NfcEntryDrawer({
         preserve={false}
         clearOnDestroy
         scrollToFirstError={{ focus: true }}
-        onValuesChange={clearResult}
+        onValuesChange={(changed: Partial<Fields>) => {
+          clearResult();
+          if (changed.includeAccount === false)
+            form.resetFields(["initialPassword"]);
+        }}
         onFinish={generate}
       >
+        <Field name="includeAccount" initialValue={true} valuePropName="checked">
+          <Checkbox>写入玩家账号</Checkbox>
+        </Field>
         <div className="admin-section-heading">
-          <strong id="nfc-target-label">目标派发任务</strong>
+          <strong id="nfc-target-label">目标派发任务（可选）</strong>
           <Button onClick={refresh} disabled={query.loading}>
             {query.error ? "重试加载任务" : "刷新任务"}
           </Button>
+        </div>
+        <div role="radiogroup" aria-labelledby="nfc-target-label">
+          <Field name="assignmentId" initialValue="">
+            <Radio.Group className="admin-nfc-tasks" name="nfc-target">
+              <Radio value="">不指定场次（仅打开应用 / 大厅）</Radio>
+              {tasks.map((task) => {
+                const reason = unavailableReason(task);
+                return (
+                  <Radio key={task.id} value={task.id} disabled={!!reason}>
+                    {task.title} · {statusLabels[task.status] ?? "未知状态"}
+                    {reason && `（${reason}，不可制卡）`}
+                    <small>任务 ID：{task.id}</small>
+                  </Radio>
+                );
+              })}
+            </Radio.Group>
+          </Field>
         </div>
         {query.loading ? (
           <Space role="status">
@@ -186,44 +225,41 @@ export function NfcEntryDrawer({
             正在加载派发记录…
           </Space>
         ) : query.error ? (
-          <Alert type="error" showIcon message="派发记录加载失败，请重试。" />
-        ) : !tasks.length ? (
           <Alert
-            type="info"
+            type="error"
             showIcon
-            message="此玩家还没有派发记录。请在「场次下发」中准备目标后刷新任务。"
+            message="派发记录加载失败。可继续生成不指定场次的卡片，或重试加载任务。"
           />
         ) : (
-          <div role="radiogroup" aria-labelledby="nfc-target-label">
-            <Field
-              name="assignmentId"
-              rules={[{ required: true, message: "请选择一个可用任务。" }]}
-            >
-              <Radio.Group className="admin-nfc-tasks" name="nfc-target">
-                {tasks.map((task) => {
-                  const reason = unavailableReason(task);
-                  return (
-                    <Radio key={task.id} value={task.id} disabled={!!reason}>
-                      {task.title} · {statusLabels[task.status] ?? "未知状态"}
-                      {reason && `（${reason}，不可制卡）`}
-                      <small>任务 ID：{task.id}</small>
-                    </Radio>
-                  );
-                })}
-              </Radio.Group>
-            </Field>
-          </div>
+          !tasks.length && (
+            <Alert
+              type="info"
+              showIcon
+              message="此玩家还没有派发记录。可继续生成不指定场次的卡片。"
+            />
+          )
         )}
         <Field
           name="initialPassword"
-          label="临时密码"
-          extra="请输入已在后台设置成功的临时密码。此工具只生成内容，密码是否正确由玩家登录时确认。"
+          initialValue=""
+          label="临时密码（可选）"
+          extra={
+            includeAccount
+              ? "留空则由玩家自行输入密码；填写则作为预填临时密码写入卡片。请使用已为该玩家设置的密码。"
+              : "不写入账号时不能单独携带临时密码。"
+          }
           validateTrigger="onBlur"
           rules={[
-            { validator: async (_, value) => validateNfcPassword(value) },
+            {
+              validator: async (_, value) => {
+                if (value !== "") validateNfcPassword(value);
+              },
+            },
           ]}
         >
           <Input.Password
+            disabled={!includeAccount}
+            visibilityToggle={includeAccount}
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
@@ -236,7 +272,7 @@ export function NfcEntryDrawer({
                   {
                     name: "initialPassword",
                     value: "",
-                    errors: ["临时密码不能包含换行符。"],
+                    errors: ["临时密码不能包含换行符，本次粘贴已清空。"],
                   },
                 ]);
               }

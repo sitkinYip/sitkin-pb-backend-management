@@ -3,11 +3,13 @@ const DEFAULT_ORIGIN = "https://starward.sitkin.top";
 const CONTROLLED_ORIGINS = [DEFAULT_ORIGIN, "https://starward.sitkin.cn"];
 const MAX_URL_LENGTH = 2048;
 const fieldNames = ["v", "account", "initialPassword", "assignmentId"] as const;
+// Unicode mode treats a valid surrogate pair as one scalar outside the surrogate range.
+const forbiddenCharacters = /[\u0000-\u001f\u007f-\u009f\ud800-\udfff]/u;
 
 export interface NfcEntry {
-  account: string;
-  initialPassword: string;
-  assignmentId: string;
+  account?: string;
+  initialPassword?: string;
+  assignmentId?: string;
 }
 
 function httpsOrigin(value: string): string {
@@ -40,29 +42,36 @@ export function validateNfcPassword(password: string): void {
     password.length > 71
   )
     throw new Error("临时密码须为 10～71 个 UTF-16 代码单元。");
-  // In Unicode mode a valid surrogate pair is one scalar outside the surrogate range.
-  if (/[\u0000-\u001f\u007f-\u009f\ud800-\udfff]/u.test(password))
+  if (forbiddenCharacters.test(password))
     throw new Error("临时密码包含控制字符或无效 Unicode。");
   if (utf8ByteLength(password) > 72)
     throw new Error("临时密码的 UTF-8 编码最多为 72 字节。");
 }
 
 function normalizeEntry({
-  account,
-  initialPassword,
-  assignmentId,
-}: NfcEntry): NfcEntry {
-  const normalized =
+  account = "",
+  initialPassword = "",
+  assignmentId = "",
+}: NfcEntry): Required<NfcEntry> {
+  const normalizedAccount =
     typeof account === "string" ? account.trim().toLowerCase() : "";
-  if (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(normalized))
+  if (
+    account !== "" &&
+    (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(normalizedAccount) ||
+      forbiddenCharacters.test(account))
+  )
     throw new Error("玩家账号格式无效，请核对登录账号。");
   if (
     typeof assignmentId !== "string" ||
-    !/^[A-Za-z0-9_-]{1,100}$/.test(assignmentId)
+    (assignmentId !== "" && !/^[A-Za-z0-9_-]{1,100}$/.test(assignmentId))
   )
     throw new Error("任务 ID 格式无效，请核对派发记录。");
-  validateNfcPassword(initialPassword);
-  return { account: normalized, initialPassword, assignmentId };
+  if (initialPassword !== "") {
+    if (!normalizedAccount)
+      throw new Error("不写入账号时不能单独携带临时密码。");
+    validateNfcPassword(initialPassword);
+  }
+  return { account: normalizedAccount, initialPassword, assignmentId };
 }
 
 function checkLength(uri: string) {
@@ -77,6 +86,7 @@ export function buildNfcEntryUrl(
   const origin = httpsOrigin(trustedOrigin);
   const fields = { v: "1", ...normalizeEntry(entry) };
   const query = fieldNames
+    .filter((key) => fields[key] !== "")
     .map((key) => `${key}=${encodeURIComponent(fields[key])}`)
     .join("&");
   const uri = `${origin}${NFC_INVITE_PATH}?${query}`;
@@ -87,7 +97,7 @@ export function buildNfcEntryUrl(
 export function parseNfcEntryUrl(
   uri: string,
   trustedOrigin = DEFAULT_ORIGIN,
-): NfcEntry {
+): Required<NfcEntry> {
   if (typeof uri !== "string") throw new Error("邀请链接格式无效。");
   checkLength(uri);
   const match = /^(https:\/\/[^/?#]+)(\/[^?#]*)\?([^#]+)$/i.exec(uri);
@@ -117,11 +127,10 @@ export function parseNfcEntryUrl(
       throw new Error("邀请参数含有无效的百分号转义或 UTF-8。");
     }
   }
-  if (fields.size !== fieldNames.length) throw new Error("邀请参数不完整。");
   if (fields.get("v") !== "1") throw new Error("不支持此邀请协议版本。");
   return normalizeEntry({
-    account: fields.get("account")!,
-    initialPassword: fields.get("initialPassword")!,
-    assignmentId: fields.get("assignmentId")!,
+    account: fields.get("account"),
+    initialPassword: fields.get("initialPassword"),
+    assignmentId: fields.get("assignmentId"),
   });
 }

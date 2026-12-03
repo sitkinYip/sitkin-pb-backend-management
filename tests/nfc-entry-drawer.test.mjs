@@ -36,7 +36,7 @@ const task = (id, player = "alpha", overrides = {}) => ({
 const tasks = [task("A_1"), task("A_2"), task("B_1", "bravo")];
 const secret = " Nfc+&=%#2026_Test? ";
 const rasters = new WeakMap();
-let vite, act, h, createRoot, ConfigProvider, OperationPage, pb;
+let vite, act, h, StrictMode, createRoot, ConfigProvider, OperationPage, pb;
 let root, calls, readAssignments, copies;
 
 // Happy DOM has no native 2D backend. Rasterize the actual QRCode fillRect calls
@@ -93,7 +93,7 @@ before(async () => {
       value: window[name],
     });
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  ({ act, createElement: h } = await import("react"));
+  ({ act, createElement: h, StrictMode } = await import("react"));
   ({ createRoot } = await import("react-dom/client"));
   ({ ConfigProvider } = await import("antd"));
   vite = await createServer({
@@ -119,19 +119,16 @@ after(async () => {
 
 const response = (body, status = 200) =>
   new Response(JSON.stringify(body), { status });
-async function mount() {
+async function mount({ strict = false } = {}) {
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  await act(() =>
-    root.render(
-      h(
-        ConfigProvider,
-        { theme: { token: { motion: false } } },
-        h(OperationPage, { section: "players" }),
-      ),
-    ),
+  const page = h(
+    ConfigProvider,
+    { theme: { token: { motion: false } } },
+    h(OperationPage, { section: "players" }),
   );
+  await act(() => root.render(strict ? h(StrictMode, null, page) : page));
 }
 beforeEach(async (t) => {
   calls = [];
@@ -166,6 +163,7 @@ const button = (label) =>
     (b) => b.textContent.replace(/\s/g, "") === label.replace(/\s/g, ""),
   );
 const drawer = () => document.querySelector(".admin-editor");
+const includeAccount = () => document.getElementById("nfc-entry_includeAccount");
 const password = () => document.getElementById("nfc-entry_initialPassword");
 const link = () => document.getElementById("nfc-entry-link");
 const radio = (value) =>
@@ -207,12 +205,33 @@ async function generate(id, value = secret) {
   await click(button("生成链接"));
   assert.ok(link());
 }
-function checkBlank() {
+function checkDefaults() {
+  assert.ok(includeAccount().checked);
   assert.equal(password().value, "");
   assert.equal(password().type, "password");
-  assert.equal(document.querySelector('input[type="radio"]:checked'), null);
+  assert.equal(password().disabled, false);
+  assert.equal(document.querySelector('input[type="radio"]'), radio(""));
+  assert.ok(radio("").checked);
   assert.equal(link(), null);
   assert.equal(document.querySelector(".ant-qrcode"), null);
+}
+
+function checkCard(fields, summary) {
+  const uri = link().value;
+  assert.deepEqual(parseNfcEntryUrl(uri), {
+    account: "",
+    initialPassword: "",
+    assignmentId: "",
+    ...fields,
+  });
+  const result = drawer().querySelector(".admin-nfc-result");
+  assert.equal(result.querySelector("strong").textContent, "包含：" + summary);
+  assert.match(
+    result.textContent,
+    new RegExp(`占 ${Buffer.byteLength(uri)} 个 UTF-8 字节`),
+  );
+  const { pixels, size } = rasters.get(result.querySelector("canvas"));
+  assert.equal(jsQR(pixels, size, size)?.data, uri);
 }
 
 test("P07 the decoded local QR, displayed link and explicit clipboard copy match byte for byte", async () => {
@@ -224,20 +243,53 @@ test("P07 the decoded local QR, displayed link and explicit clipboard copy match
   assert.equal(password().type, "text");
   await generate("A_1");
   const uri = link().value;
-  assert.deepEqual(parseNfcEntryUrl(uri), {
-    account: "demo_alpha",
-    initialPassword: secret,
-    assignmentId: "A_1",
-  });
-  assert.match(
-    drawer().textContent,
-    new RegExp(`占 ${Buffer.byteLength(uri)} 个 UTF-8 字节`),
+  checkCard(
+    { account: "demo_alpha", initialPassword: secret, assignmentId: "A_1" },
+    "玩家账号、临时密码、目标场次",
   );
   assert.deepEqual(copies, []);
-  const { pixels, size } = rasters.get(drawer().querySelector("canvas"));
-  assert.equal(jsQR(pixels, size, size)?.data, uri);
   await click(button("复制链接"));
   assert.deepEqual(copies, [uri]);
+});
+
+test("P07/P08 players without assignments can use account, prefilled or launch-only cards", async () => {
+  readAssignments = () => response({ items: [] });
+  await click(playerButton("alpha"));
+  checkDefaults();
+  assert.match(drawer().textContent, /此玩家还没有派发记录/);
+  assert.match(drawer().textContent, /留空则由玩家自行输入密码/);
+  await click(button("生成链接"));
+  checkCard({ account: "demo_alpha" }, "玩家账号（不含密码）");
+  await fill(secret);
+  await click(button("生成链接"));
+  checkCard({ account: "demo_alpha", initialPassword: secret }, "玩家账号、临时密码");
+  await click(document.querySelector('[aria-label="显示临时密码"]'));
+  await click(includeAccount());
+  assert.equal(link(), null);
+  assert.equal(drawer().querySelector("canvas"), null);
+  assert.ok(password().disabled);
+  assert.equal(password().type, "password");
+  assert.equal(password().value, "");
+  assert.match(drawer().textContent, /不写入账号时不能单独携带临时密码/);
+  await click(button("生成链接"));
+  checkCard({}, "仅打开应用");
+  assert.equal(link().value, "https://starward.sitkin.top/nfc/invite?v=1");
+  await click(includeAccount());
+  checkDefaults();
+});
+
+test("P07/P08 a selected assignment can be used with an account or on its own", async () => {
+  await click(playerButton("alpha"));
+  await click(radio("A_1"));
+  await click(button("生成链接"));
+  checkCard(
+    { account: "demo_alpha", assignmentId: "A_1" },
+    "玩家账号、目标场次（不含密码）",
+  );
+  await click(includeAccount());
+  assert.ok(radio("A_1").checked);
+  await click(button("生成链接"));
+  checkCard({ assignmentId: "A_1" }, "目标场次（不含密码）");
 });
 
 test("P08 editing, previewing again, copying and clipboard failure cause no extra requests or persistence", async (t) => {
@@ -271,6 +323,10 @@ test("P08 editing, previewing again, copying and clipboard failure cause no extr
     drawer().querySelector('[role="status"]').textContent,
     /手动复制/,
   );
+  await click(includeAccount());
+  await click(radio(""));
+  await click(button("生成链接"));
+  checkCard({}, "仅打开应用");
   assert.deepEqual(copies, [first]);
   assert.deepEqual(calls, expected);
   assert.equal(writes.mock.callCount(), 0);
@@ -293,16 +349,19 @@ test("P09 close, direct player switch, administrator logout and page unmount des
   );
   assert.equal(document.getElementById("player-action_password"), null);
   await click(playerButton("alpha"));
-  checkBlank();
+  checkDefaults();
   await generate("A_1");
+  await click(document.querySelector('[aria-label="显示临时密码"]'));
   await click(button("关闭"));
   assert.equal(drawer(), null);
   assert.equal(document.activeElement, playerButton("alpha"));
   await click(playerButton("alpha"));
-  checkBlank();
+  checkDefaults();
   await generate("A_2");
+  await click(includeAccount());
+  await click(button("生成链接"));
   await click(playerButton("bravo"));
-  checkBlank();
+  checkDefaults();
   assert.equal(radio("A_2"), undefined);
   await generate("B_1");
   await act(() => pb.authStore.clear());
@@ -317,13 +376,15 @@ test("P09 close, direct player switch, administrator logout and page unmount des
     }),
   );
   await click(playerButton("alpha"));
-  checkBlank();
+  checkDefaults();
   await generate("A_1");
   await act(() => root.unmount());
   assert.equal(drawer(), null);
-  await mount();
+  await mount({ strict: true });
   await click(playerButton("alpha"));
-  checkBlank();
+  checkDefaults();
+  await click(button("生成链接"));
+  checkCard({ account: "demo_alpha" }, "玩家账号（不含密码）");
 });
 
 test("P08/P09 assignments are player-scoped; failed, empty and late reads cannot enable an old target", async () => {
@@ -331,21 +392,37 @@ test("P08/P09 assignments are player-scoped; failed, empty and late reads cannot
   readAssignments = () => pending.promise;
   await click(playerButton("alpha"));
   assert.match(drawer().textContent, /正在加载/);
-  assert.ok(button("生成链接").disabled);
+  await click(button("生成链接"));
+  checkCard({ account: "demo_alpha" }, "玩家账号（不含密码）");
   readAssignments = () => response({ error: { message: secret } }, 503);
   await click(playerButton("bravo"));
   assert.match(drawer().textContent, /加载失败/);
   assert.ok(!drawer().textContent.includes(secret));
+  await fill(secret);
+  await click(button("生成链接"));
+  checkCard({ account: "demo_bravo", initialPassword: secret }, "玩家账号、临时密码");
+  await click(includeAccount());
+  await click(button("生成链接"));
+  checkCard({}, "仅打开应用");
   readAssignments = () => response({ items: [tasks[0]] });
   await click(button("重试加载任务"));
   assert.match(drawer().textContent, /此玩家还没有派发记录/);
   await act(() => pending.resolve(response({ items: tasks })));
   assert.equal(radio("B_1"), undefined);
-  assert.ok(button("生成链接").disabled);
+  assert.ok(radio("").checked);
   readAssignments = () => response({ items: tasks });
   await click(button("刷新任务"));
   assert.ok(radio("B_1"));
   assert.equal(radio("A_1"), undefined);
+  await click(radio("B_1"));
+  await click(button("生成链接"));
+  readAssignments = () => response({}, 503);
+  await click(button("刷新任务"));
+  assert.equal(link(), null);
+  assert.equal(radio("B_1"), undefined);
+  assert.ok(radio("").checked);
+  await click(button("生成链接"));
+  checkCard({}, "仅打开应用");
 });
 
 test("P08 withdrawn, offline, unpublished and expired unfinished assignments show their disabled reasons", async () => {
@@ -379,6 +456,30 @@ test("P08 withdrawn, offline, unpublished and expired unfinished assignments sho
   await click(button("生成链接"));
   await expectPasswordError(/10～71/);
   assert.equal(link(), null);
+  await fill("Demo\u0085Password2026");
+  await click(button("生成链接"));
+  await expectPasswordError(/控制字符/);
+  assert.equal(link(), null);
+  await click(includeAccount());
+  await click(button("生成链接"));
+  checkCard({ assignmentId: "future" }, "目标场次（不含密码）");
+});
+
+test("P08 a selected assignment that expires before generation is rejected until the operator picks another option", async (t) => {
+  const deadline = Date.now() + 60_000;
+  readAssignments = () => response({
+    items: [task("ending", "alpha", { endsAt: new Date(deadline).toISOString() })],
+  });
+  await click(playerButton("alpha"));
+  await click(radio("ending"));
+  t.mock.method(Date, "now", () => deadline);
+  await click(button("生成链接"));
+  assert.equal(link(), null);
+  assert.match(drawer().textContent, /该任务当前不可用于制卡/);
+  assert.ok(radio("ending").disabled);
+  await click(radio(""));
+  await click(button("生成链接"));
+  checkCard({ account: "demo_alpha" }, "玩家账号（不含密码）");
 });
 
 test("P06/P08 pasting a line break clears the old preview instead of silently changing the password", async () => {
@@ -412,7 +513,7 @@ test("P09 a late 401 for the previous administrator cannot close the next admini
   assert.equal(drawer(), null);
   readAssignments = () => response({ items: tasks });
   await click(playerButton("bravo"));
-  checkBlank();
+  checkDefaults();
   await act(async () => pending.resolve(response({}, 401)));
   assert.equal(pb.authStore.token, "other-token");
   assert.ok(radio("B_1"));

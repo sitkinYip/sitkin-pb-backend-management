@@ -30,8 +30,12 @@ function rejectsWithoutEcho(run, ...sensitiveValues) {
 }
 
 for (const { id, url, fields } of valid) {
-  test(`${id} generates the shared URI and recovers the exact three values`, () => {
+  test(`${id} omits empty fields and decodes to the three normalized strings`, () => {
     assert.equal(buildNfcEntryUrl(fields, origin), url);
+    const supplied = Object.fromEntries(
+      Object.entries(fields).filter(([, value]) => value !== ""),
+    );
+    assert.equal(buildNfcEntryUrl(supplied, origin), url);
     assert.deepEqual(parseNfcEntryUrl(url, origin), fields);
     assert.equal(utf8ByteLength(url), Buffer.byteLength(url, "utf8"));
   });
@@ -50,7 +54,7 @@ for (const { id, url, fields } of invalid) {
 }
 
 test("P01 normalizes only the account and accepts reordered fields and the default HTTPS port", () => {
-  const fields = { ...basic.fields, account: " \tDeMo_GUEST  " };
+  const fields = { ...basic.fields, account: " \u00a0DeMo_GUEST  " };
   assert.equal(buildNfcEntryUrl(fields, origin), basic.url);
   const query = basic.url.split("?")[1].split("&").reverse().join("&");
   const url = `https://INVITE.EXAMPLE.COM:443/nfc/invite?${query.replace(
@@ -58,6 +62,17 @@ test("P01 normalizes only the account and accepts reordered fields and the defau
     "%20DeMo_GUEST%20",
   )}`;
   assert.deepEqual(parseNfcEntryUrl(url, origin), basic.fields);
+});
+
+test("P01 the default launch-only card contains exactly v=1", () => {
+  const url = "https://starward.sitkin.top/nfc/invite?v=1";
+  assert.equal(buildNfcEntryUrl({}), url);
+  assert.equal(buildNfcEntryUrl({ account: undefined, assignmentId: "" }), url);
+  assert.deepEqual(parseNfcEntryUrl(url), {
+    account: "",
+    initialPassword: "",
+    assignmentId: "",
+  });
 });
 
 test("P02/P03 keep raw plus, decomposed Unicode and nested percent escapes literal", () => {
@@ -119,11 +134,38 @@ test("P05 rejects empty and malformed parameters in every position", () => {
       basic.fields.initialPassword,
     );
   }
+  for (const key of ["account", "initialPassword", "assignmentId"]) {
+    const uri = `${origin}/nfc/invite?v=1&${key}=`;
+    rejectsWithoutEcho(() => parseNfcEntryUrl(uri, origin), uri);
+  }
   for (const suffix of ["&&", "&__proto__=bad", "&constructor=bad"]) {
     rejectsWithoutEcho(
       () => parseNfcEntryUrl(basic.url + suffix, origin),
       basic.fields.initialPassword,
     );
+  }
+});
+
+test("P05 a nonempty password requires an account even with a target", () => {
+  const initialPassword = "Only+Password2026";
+  for (const account of [undefined, "", "   "]) {
+    for (const assignmentId of [undefined, "A_1"]) {
+      rejectsWithoutEcho(
+        () => buildNfcEntryUrl({ account, initialPassword, assignmentId }),
+        initialPassword,
+        encodeURIComponent(initialPassword),
+      );
+    }
+  }
+});
+
+test("P06 supplied optional fields must still be valid strings", () => {
+  for (const value of [null, false, 0]) {
+    for (const key of ["account", "initialPassword", "assignmentId"]) {
+      assert.throws(() =>
+        buildNfcEntryUrl({ account: "demo_guest", [key]: value }),
+      );
+    }
   }
 });
 

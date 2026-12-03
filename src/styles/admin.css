@@ -75,6 +75,7 @@ select {
   margin: 4px auto 24px;
 }
 .admin-header {
+  container: admin-header / inline-size;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -112,10 +113,19 @@ select {
 }
 .admin-profile-link {
   display: inline-flex;
+  min-width: 0;
   align-items: center;
   gap: 6px;
   min-height: 32px;
   color: var(--admin-ink);
+}
+@container admin-header (max-width: 490px) {
+  .admin-header-user {
+    display: none;
+  }
+  .admin-header-tools {
+    gap: 8px;
+  }
 }
 .admin-account-form .ant-alert {
   margin-bottom: 16px;

@@ -1,5 +1,17 @@
 # 当前生产状态
 
+2026-12-03 北京时间 12:58:46，后台管理员账号版本进入 `recorded` revision 15。独立复核确认生产健康、正式镜像和根发布材料均匹配。 [账号管理发布与授权记录](admin-accounts-deployment-20261203.md)
+
+| 组件 | 当前状态 |
+| --- | --- |
+| PocketBase | `questions-pocketbase:0.40.1-admin-accounts-20261203-amd64`，提供管理员资料、改密、账号创建和角色分配接口 |
+| 数据库 | 已核验 20 条迁移账本、44 个集合、49 张表。新增 `game_admin_access` 私有授权集合 |
+| 管理端 | 正式静态资源与提交 `b164b2c` 的 JS 和 CSS 校验值匹配，两个新页面的未登录访问均回到后台登录页 |
+| 业务超级管理员 | 12:59:18 授权已启用的 `sitkin_admin`。按原记录 ID 回读角色为 `superadmin`，权限版本为 1 |
+| 运行状态 | 容器健康、零重启，10 项匿名认证探针通过。沿用原 Push 配置 |
+
+## 2026-12-02 来信归档历史快照
+
 最后同步为 2026-12-02 15:14:19 +08:00。来信归档后端已进入 `recorded` revision 14，最终只读复核通过。 [发布记录](mailbox-archive-deployment-20261202.md) · [进度 Push 独立启用记录](harmony-progress-push-activation-20261126.md)
 
 | 组件 | 当前状态 |

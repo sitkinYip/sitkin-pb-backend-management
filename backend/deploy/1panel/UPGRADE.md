@@ -1,9 +1,11 @@
 # 后台管理员账号升级操作单
 
-<!-- release-status: pending -->
+<!-- release-status: completed -->
 <!-- release-id: admin-accounts-20261203 -->
 <!-- source-image: questions-pocketbase:0.40.1-mailbox-archive-20261202-amd64 -->
 <!-- target-image: questions-pocketbase:0.40.1-admin-accounts-20261203-amd64 -->
+
+2026-12-03 北京时间 12:58:46 已进入 `recorded` revision 15。冻结的待执行版本随本批制品归档。 [生产发布记录](../../../docs/admin-accounts-deployment-20261203.md)
 
 使用本批次冻结的计划、允许差异、制品和执行器。源镜像、正式 Compose、根发布材料和账本摘要须与只读盘点一致。保留现有的 Push 运行配置、密钥挂载和回环端口。
 

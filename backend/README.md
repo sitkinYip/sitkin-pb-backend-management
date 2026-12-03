@@ -1,6 +1,6 @@
 # Questions 游戏后端
 
-2026-12-02 15:14:19 +08:00，来信归档后端进入 `recorded` revision 14。本轮无迁移，保留独立启用的进度 Push 配置。 [当前生产状态](../docs/current-production.md)
+2026-12-03 12:58:46 +08:00，后台管理员账号后端进入 `recorded` revision 15。新增私有权限集合并保留现有运营账号。 [当前生产状态](../docs/current-production.md)
 
 固定 PocketBase **0.40.1**，原生 JS hooks + SQLite 事务，无额外常驻 Node 服务。Node 24 仅用于开发、测试和部署辅助脚本。api.sitkin.top 代理到 `questions-game-v1` 的 127.0.0.1:8090，生产保持 `--automigrate=false`。下方 v1/v1.1 初始化步骤是历史参考，不得再次初始化现有库或对旧实例执行新迁移。
 

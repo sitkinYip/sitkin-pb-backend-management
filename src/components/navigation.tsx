@@ -14,6 +14,8 @@ import {
   FolderOpenOutlined,
   BellOutlined,
   SettingOutlined,
+  UserOutlined,
+  IdcardOutlined,
 } from "@ant-design/icons";
 import { adminResources } from "../providers/admin-routing";
 
@@ -33,6 +35,8 @@ const icons = [
   <SettingOutlined />,
   <AuditOutlined />,
   <FolderOpenOutlined />,
+  <UserOutlined />,
+  <IdcardOutlined />,
 ];
 export const navigationResources = adminResources.map((resource, index) => ({
   ...resource,

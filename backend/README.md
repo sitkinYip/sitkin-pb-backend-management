@@ -146,6 +146,8 @@ node scripts/configure-security.mjs --apply
 
 bootstrap 创建业务管理员，不重复运行来重置已有账号。登录限速脚本保留已有规则；如果旧实例原来关闭限速，启用时也会激活那些规则，必须先审查。玩家登录每 IP 每分钟 30 次、后台 20 次、改密 5 次；现场共享 Wi-Fi 需结合实际人数监测并调整。答题另有每任务服务端频率限制。代理的 trusted headers 不由脚本猜测修改，应确认反向代理覆盖客户端伪造的转发头后再配置。API Settings 的定义见 [PocketBase 官方说明](https://pocketbase.io/docs/api-settings/)。
 
+后台管理员的自助资料、改密、账号创建和角色分配使用专用 `/api/questions/v1/admin` 路由。首次业务超级管理员授权使用 `scripts/activate-admin-owner.mjs`，详见[后台账号与权限](../docs/admin-accounts.md)。
+
 正式入口需要 HTTPS、受限超级管理员入口、头像上传大小与代理超时匹配；容器默认只向 localhost 映射 8090。若 1Panel 代理运行在其他容器，应通过明确的私有网络连通，不能盲目将数据库管理端口暴露公网。
 
 当前管理端 GitHub Actions 保留 push 到 main 自动部署静态文件，玩家端保留 push 后发布预览、正式版手动发布。API 默认线上地址，可选变量 `QUESTIONS_POCKETBASE_URL` 用于覆盖，迁移开关 `QUESTIONS_BACKEND_V1_READY` 已移除。后端测试 CI 只在后端文件变化时独立运行，不阻塞单纯的管理端静态发布，也不会自动更新生产容器。工作流修改需提交并 push 后才会在 GitHub 执行。

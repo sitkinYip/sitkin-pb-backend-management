@@ -15,31 +15,51 @@ import routerProvider, {
   UnsavedChangesNotifier,
 } from "@refinedev/react-router";
 import { App as AntdApp } from "antd";
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router";
+import { BrowserRouter, matchRoutes, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
+import { useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import type { TOptions } from "i18next";
 import { Header } from "./components/header";
 import { Title } from "./components/title";
 import { navigationResources } from "./components/navigation";
 import { ColorModeContextProvider } from "./contexts/color-mode";
 import { ContentPage } from "./game/ContentPages";
-import { OperationPage } from "./game/OperationPages";
+import { AuditPage, OperationPage } from "./game/OperationPages";
+import { AdminProfilePage } from "./pages/admin-accounts/Profile";
+import { AdminAccountsPage } from "./pages/admin-accounts/Accounts";
 import { ExtraConfigPage } from "./game/ExtraConfigPage";
 import { PushSettingsPage } from "./game/PushSettingsPage";
 import { ProgressWatchesPage } from "./game/ProgressWatchesPage";
 import { ResourceManager } from "./pages/resourceManager";
 import { LoginRoute } from "./pages/login";
 import { authProvider } from "./providers/auth";
-import { ADMIN_HOME, ADMIN_LOGIN } from "./providers/admin-routing";
+import { ADMIN_HOME, ADMIN_LOGIN, adminResources } from "./providers/admin-routing";
+import { canOpenAdminPage, type SessionRole } from "./providers/admin-roles";
+import { storedRole } from "./providers/admin-auth";
+import { pb, subscribeAdminSession } from "./pocketbase";
 import { dataProvider } from "./providers/data";
 import "./i18n";
 
+const readRole = () => storedRole(pb);
+const resourcePaths = adminResources.map(({ list }) => ({ path: list }));
+function AdminOutlet({ role }: { role: SessionRole }) {
+  const { pathname } = useLocation();
+  if (!role) return <Navigate to={ADMIN_LOGIN} replace />;
+  const resource = matchRoutes(resourcePaths, pathname)?.[0].route.path;
+  if (resource && !canOpenAdminPage(role, resource))
+    return <Navigate to={role === "auditor" ? "/audit" : ADMIN_HOME} replace />;
+  return <Outlet />;
+}
+
 function App() {
   const { t, i18n } = useTranslation();
+  const role = useSyncExternalStore(subscribeAdminSession, readRole);
+  const resources = useMemo(() => navigationResources.filter((r) => canOpenAdminPage(role, r.list)), [role]);
+  const home = role === "auditor" ? "/audit" : ADMIN_HOME;
 
   const i18nProvider = {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     translate: (key: string, params?: unknown) =>
-      t(key, params as any) as string,
+      t(key, params as TOptions) as string,
     changeLocale: (lang: string) => i18n.changeLanguage(lang),
     getLocale: () => i18n.language,
   };
@@ -55,7 +75,7 @@ function App() {
               routerProvider={routerProvider}
               authProvider={authProvider}
               i18nProvider={i18nProvider}
-              resources={navigationResources}
+              resources={resources}
               options={{
                 syncWithLocation: true,
                 warnWhenUnsavedChanges: true,
@@ -77,14 +97,14 @@ function App() {
                           )}
                         >
                           <div className="admin-workspace">
-                            <Outlet />
+                            <AdminOutlet role={role} key={pb.authStore.record?.id} />
                           </div>
                         </ThemedLayout>
                       </div>
                     </Authenticated>
                   }
                 >
-                  <Route index element={<Navigate to={ADMIN_HOME} replace />} />
+                  <Route index element={<Navigate to={home} replace />} />
                   {(
                     ["questions", "sessions", "rewards", "narratives"] as const
                   ).map((section) => (
@@ -102,7 +122,6 @@ function App() {
                       "grants",
                       "notifications",
                       "ranks",
-                      "audit",
                     ] as const
                   ).map((section) => (
                     <Route
@@ -116,11 +135,14 @@ function App() {
                     element={<ResourceManager />}
                   />
                   <Route path="/extras" element={<ExtraConfigPage />} />
+                  <Route path="/profile" element={<AdminProfilePage />} />
+                  <Route path="/admin-accounts" element={<AdminAccountsPage />} />
+                  <Route path="/audit" element={<AuditPage />} />
                   <Route path="/push-settings" element={<PushSettingsPage />} />
                   <Route path="/progress-watches" element={<ProgressWatchesPage />} />
                   <Route
                     path="*"
-                    element={<Navigate to={ADMIN_HOME} replace />}
+                    element={<Navigate to={home} replace />}
                   />
                 </Route>
                 <Route
@@ -129,7 +151,7 @@ function App() {
                       key="authenticated-outer"
                       fallback={<Outlet />}
                     >
-                      <Navigate to={ADMIN_HOME} replace />
+                      <Navigate to={home} replace />
                     </Authenticated>
                   }
                 >

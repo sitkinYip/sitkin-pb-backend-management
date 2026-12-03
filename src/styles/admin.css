@@ -108,6 +108,16 @@ select {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.admin-profile-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  color: var(--admin-ink);
+}
+.admin-account-form .ant-alert {
+  margin-bottom: 16px;
+}
 .admin-mobile-menu {
   display: none;
 }
@@ -295,6 +305,9 @@ select {
 }
 .admin-page .ant-form:not(.ant-form-inline) {
   max-width: 1000px;
+}
+.admin-page .ant-form.admin-account-form:not(.ant-form-inline) {
+  max-width: 440px;
 }
 .admin-page .ant-form-item,
 .admin-editor .ant-form-item,

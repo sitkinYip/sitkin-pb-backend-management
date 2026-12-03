@@ -42,6 +42,8 @@ test(
     const targetMigrationNames = (
       await readdir(new URL("../pb_migrations", import.meta.url))
     ).filter((name) => /^\d+_.*\.js$/.test(name) && name <= migration);
+    // Exercise the historical extra migration under the current authorization layer.
+    targetMigrationNames.push("1796256000_admin_access.js");
     const migrationNames = targetMigrationNames.filter((name) => name !== migration);
     const server = await createTestServer({ migrationNames });
     t.after(() => server.stop());
@@ -55,7 +57,8 @@ test(
       extraConfig: false,
     });
     const before = snapshot(server.dataDirectory());
-    assert.equal(Object.keys(before).length, 24);
+    assert.equal(Object.keys(before).length, 25);
+    assert.equal(before.game_admin_access.rows, 0);
     const collectionState = async () => {
       const response = await server.request("/api/collections?perPage=500", {
         token: server.superToken,

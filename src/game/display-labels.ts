@@ -1,4 +1,8 @@
 export const auditActionLabels: Record<string, string> = {
+  create_admin_account: "创建后台账号",
+  change_admin_role: "调整后台权限",
+  update_admin_profile: "修改管理员资料",
+  change_admin_password: "修改管理员密码",
   save_player_title: "保存专属头衔",
   revoke_player_title: "撤销专属头衔",
   save_extra_definition: "保存扩展字段定义",
@@ -37,6 +41,7 @@ export const auditActionLabels: Record<string, string> = {
   update_push_settings: "更新鸿蒙推送范围",
 };
 export const entityLabels: Record<string, string> = {
+  game_admins: "后台账号",
   game_player_level_titles: "用户专属头衔",
   game_extra_definitions: "扩展字段定义",
   game_extra_configs: "扩展配置",

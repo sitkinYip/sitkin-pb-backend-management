@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createAdminAuthProvider } from "../src/providers/admin-auth.ts";
+import { createAdminAuthProvider, storedRole } from "../src/providers/admin-auth.ts";
+import { canOpenAdminPage } from "../src/providers/admin-roles.ts";
 import {
   ADMIN_HOME,
   ADMIN_LOGIN,
@@ -14,9 +15,12 @@ function fixture() {
   const authStore = {
     isValid: false,
     record: null,
+    token: "",
+    save(token, record) { this.token = token; this.record = record; },
     clear() {
       this.isValid = false;
       this.record = null;
+      this.token = "";
       calls.push("clear");
     },
   };
@@ -27,13 +31,14 @@ function fixture() {
         async authWithPassword(account) {
           calls.push({ collection: name, account });
           authStore.isValid = true;
-          authStore.record = { collectionName: "game_admins" };
+          authStore.save("fixture-token", { id: "fixture-admin", account, collectionName: "game_admins" });
+          return { token: authStore.token };
         },
       };
     },
     async send(path) {
       calls.push(path);
-      return { id: "fixture-admin" };
+      return { id: "fixture-admin", displayName: "测试管理员" };
     },
   };
   return { provider: createAdminAuthProvider(client), client, calls };
@@ -52,6 +57,21 @@ test("first menu item and successful login share the explicit default page", asy
     { collection: "game_admins", account: "sitkin_admin" },
     "/api/questions/v1/admin/me",
   ]);
+});
+
+test("legacy backends retain operator pages; auditors have a usable first page; only the owner manages accounts", async () => {
+  const { provider, client } = fixture();
+  await provider.login({ account: "operator", password: "fixture" });
+  assert.equal(storedRole(client), "legacy");
+  assert.equal(canOpenAdminPage(storedRole(client), "/admin-accounts"), false);
+  client.send = async () => ({ id: "fixture-admin", displayName: "只读", role: "auditor" });
+  assert.equal((await provider.login({ account: "auditor", password: "fixture" })).redirectTo, "/audit");
+  assert.deepEqual(adminResources.filter((r) => canOpenAdminPage(storedRole(client), r.list)).map((r) => r.list),
+    ["/audit", "/profile"]);
+  assert.equal(canOpenAdminPage("operator", "/admin-accounts"), false);
+  assert.equal(canOpenAdminPage("superadmin", "/admin-accounts"), true);
+  client.send = async () => ({ id: "fixture-admin", displayName: "未知", role: "unknown" });
+  assert.equal((await provider.check({})).authenticated, false);
 });
 
 test("logout clears the account and returns to the account login; relogin works", async () => {

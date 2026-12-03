@@ -50,8 +50,7 @@ export function OperationPage({
     | "progress"
     | "grants"
     | "notifications"
-    | "ranks"
-    | "audit";
+    | "ranks";
 }) {
   const query = useAdminData<AdminCatalog>("/admin/catalog");
   return (
@@ -68,10 +67,8 @@ export function OperationPage({
           <Grants catalog={query.data} />
         ) : section === "notifications" ? (
           <Notifications catalog={query.data} />
-        ) : section === "ranks" ? (
-          <Ranks {...{ catalog: query.data, refresh: query.refresh }} />
         ) : (
-          <Audit />
+          <Ranks {...{ catalog: query.data, refresh: query.refresh }} />
         )
       ) : (
         <Card loading={query.loading} />
@@ -1177,7 +1174,7 @@ function Ranks({ catalog, refresh }: Props) {
     </PageCard>
   );
 }
-function Audit() {
+export function AuditPage() {
   const query = useAdminData<{
     items: {
       id: string;
@@ -1199,6 +1196,7 @@ function Audit() {
       <AdminTable
         rowKey="id"
         scroll={{ x: 900 }}
+        loading={query.loading}
         dataSource={query.data?.items || []}
         expandable={{
           columnTitle: "变更",

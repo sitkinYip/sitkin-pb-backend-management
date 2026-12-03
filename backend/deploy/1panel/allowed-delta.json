@@ -1,8 +1,13 @@
 {
   "schemaVersion": 1,
   "verifier": "additive-empty-collections-v1",
-  "newMigrationFiles": [],
-  "newCollections": [],
-  "newSchemaObjects": [],
-  "emptyTables": []
+  "newMigrationFiles": ["1796256000_admin_access.js"],
+  "newCollections": [{ "name": "game_admin_access", "requirePrivate": true }],
+  "newSchemaObjects": [
+    { "type": "index", "name": "idx_game_admin_access_admin", "table": "game_admin_access" },
+    { "type": "index", "name": "idx_game_admin_access_superadmin", "table": "game_admin_access" },
+    { "type": "index", "name": "sqlite_autoindex_game_admin_access_1", "table": "game_admin_access" },
+    { "type": "table", "name": "game_admin_access", "table": "game_admin_access" }
+  ],
+  "emptyTables": ["game_admin_access"]
 }

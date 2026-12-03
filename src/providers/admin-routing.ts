@@ -17,6 +17,8 @@ export const adminResources = [
   ["extras", "扩展配置"],
   ["audit", "操作记录"],
   ["resource_manager", "资源管理"],
+  ["profile", "我的账号"],
+  ["admin-accounts", "后台账号"],
 ].map(([name, label]) => ({ name, list: `/${name}`, meta: { label } }));
 
 const allowedPaths = new Set(adminResources.map((resource) => resource.list));
@@ -26,6 +28,7 @@ export function adminReturnPath(value: unknown): string {
     typeof value !== "string" ||
     !value.startsWith("/") ||
     value.startsWith("//") ||
+    // eslint-disable-next-line no-control-regex -- Reject control bytes before URL parsing.
     /[\\\u0000-\u0020]/.test(value)
   )
     return ADMIN_HOME;

@@ -2,6 +2,7 @@ const db = require(`${__hooks}/lib/db.js`);
 const r = require(`${__hooks}/lib/rules.js`);
 const game = require(`${__hooks}/lib/gameplay.js`);
 const admin = require(`${__hooks}/lib/admin.js`);
+const accounts = require(`${__hooks}/lib/admin-accounts.js`);
 const extras = require(`${__hooks}/lib/extra-config.js`);
 const titles = require(`${__hooks}/lib/player-titles.js`);
 const push = require(`${__hooks}/lib/push.js`);
@@ -429,7 +430,16 @@ function handle(e, explicitPath) {
     return result;
   }
   if (parts[0] === "admin") {
-    db.actor(e.app, e, true);
+    e.response.header().set("Cache-Control", "private, no-store");
+    if (path === "admin/me" && method === "GET") return db.adminIdentity(e.app, e);
+    if (path === "admin/me/profile" && method === "PATCH") return accounts.profile(e, body);
+    if (path === "admin/me/change-password" && method === "POST") return accounts.password(e, body);
+    if (path === "admin/accounts" && method === "GET") return accounts.list(e);
+    if (path === "admin/accounts" && method === "POST") return accounts.create(e, body);
+    if (parts[1] === "accounts" && parts.length === 4 && parts[3] === "role" && method === "PATCH")
+      return accounts.setRole(e, parts[2], body);
+    if (path === "admin/audit" && method === "GET") db.actor(e.app, e, true);
+    else db.requireOperator(e.app, e);
     if (path === "admin/push-settings" && method === "GET") return pushSettings.read(e.app);
     if (path === "admin/push-settings" && method === "PATCH") return pushSettings.save(e, body);
     if (path === "admin/progress-watches" && method === "GET") return progressWatches.adminList(e.app);
@@ -460,8 +470,6 @@ function handle(e, explicitPath) {
       method === "POST"
     )
       return admin.archive(e, `game_${parts[1]}`, parts[2], body);
-    if (path === "admin/me" && method === "GET")
-      return db.pick(db.actor(e.app, e, true), ["account", "displayName"]);
     if (path === "admin/catalog" && method === "GET") return admin.catalog(e);
     if (path === "admin/players" && method === "POST")
       return admin.createPlayer(e, body);

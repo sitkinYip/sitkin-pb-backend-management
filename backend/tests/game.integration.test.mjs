@@ -2,7 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createTestServer } from "./server.mjs";
-import { withGameRateLimits } from "../scripts/configure-security.mjs";
+import { withAdminPasswordLimit, withGameRateLimits } from "../scripts/configure-security.mjs";
+
+test("admin password limit preserves existing rules and requires the global limiter to be active", () => {
+  const other = { label: "POST /custom", audience: "", duration: 60, maxRequests: 3 };
+  const previous = { enabled: true, rules: [other] };
+  const next = withAdminPasswordLimit(previous);
+  assert.deepEqual(previous.rules, [other]);
+  assert.equal(next.rules[0].maxRequests, 5);
+  assert.deepEqual(next.rules.slice(1), [other]);
+  assert.equal(withAdminPasswordLimit(next), next);
+  assert.throws(() => withAdminPasswordLimit({ ...previous, enabled: false }));
+});
 
 test(
   "real PocketBase: authentication, publication, all-user dispatch, settlement and redemption",
@@ -1002,6 +1013,11 @@ test(
           assert.equal(response.status, 400);
         }
         assert.equal(limited, true);
+        // Invalid empty forms exercise the limit without guessing any passwords.
+        for (let i = 0; i < 6; i++) {
+          const response = await call("/admin/me/change-password", server.adminToken, "POST", {});
+          assert.equal(response.status, i < 5 ? 400 : 429);
+        }
         assert.equal((await call("/admin/me")).status, 200);
         const after = ok(
           await server.request("/api/settings", { token: server.superToken }),

@@ -12,7 +12,8 @@ test(
   { timeout: 120000 },
   async (t) => {
     const server = await createTestServer({
-      migrationNames: ["1787788800_game_schema.js"],
+      // Current hooks enforce admin grants even while rehearsing the old audit field.
+      migrationNames: ["1787788800_game_schema.js", "1796256000_admin_access.js"],
     });
     t.after(() => server.stop());
     const ok = (response) => {

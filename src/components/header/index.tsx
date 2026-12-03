@@ -2,11 +2,12 @@ import {
   useThemedLayoutContext,
   type RefineThemedLayoutHeaderProps,
 } from "@refinedev/antd";
-import { useGetIdentity } from "@refinedev/core";
 import { Button, Layout, Switch, Tooltip } from "antd";
-import { MenuOutlined, MoonOutlined, SunOutlined } from "@ant-design/icons";
-import { useContext } from "react";
-import { useLocation } from "react-router";
+import { MenuOutlined, MoonOutlined, SunOutlined, UserOutlined } from "@ant-design/icons";
+import { useContext, useSyncExternalStore } from "react";
+import { Link, useLocation } from "react-router";
+import { pb, subscribeAdminSession } from "../../pocketbase";
+import { storedRole } from "../../providers/admin-auth";
 import { ColorModeContext } from "../../contexts/color-mode";
 import { adminResources } from "../../providers/admin-routing";
 import { AlistStatus } from "../Alist/AlistStatus";
@@ -14,7 +15,7 @@ import { AlistStatus } from "../Alist/AlistStatus";
 export const Header: React.FC<RefineThemedLayoutHeaderProps> = ({
   sticky = true,
 }) => {
-  const { data: user } = useGetIdentity<{ name: string }>();
+  const name = useSyncExternalStore(subscribeAdminSession, () => String(pb.authStore.record?.displayName || ""));
   const { mode, setMode } = useContext(ColorModeContext);
   const { mobileSiderOpen, setMobileSiderOpen } = useThemedLayoutContext();
   const { pathname } = useLocation();
@@ -38,7 +39,7 @@ export const Header: React.FC<RefineThemedLayoutHeaderProps> = ({
         <span>{current}</span>
       </div>
       <div className="admin-header-tools">
-        <AlistStatus />
+        {storedRole(pb) !== "auditor" && <AlistStatus />}
         <Tooltip title={mode === "light" ? "切换为深色外观" : "切换为浅色外观"}>
           <Switch
             checkedChildren={<MoonOutlined />}
@@ -48,11 +49,9 @@ export const Header: React.FC<RefineThemedLayoutHeaderProps> = ({
             onChange={(checked) => setMode(checked ? "dark" : "light")}
           />
         </Tooltip>
-        {user?.name && (
-          <span className="admin-header-user" title={user.name}>
-            {user.name}
-          </span>
-        )}
+        <Link to="/profile" aria-label="我的账号" title={name || "我的账号"} className="admin-profile-link">
+          <UserOutlined /><span className="admin-header-user">{name}</span>
+        </Link>
       </div>
     </Layout.Header>
   );

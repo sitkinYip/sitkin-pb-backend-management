@@ -1,5 +1,11 @@
 import { pathToFileURL } from "node:url";
 
+const adminPasswordRule = {
+  label: "POST /api/questions/v1/admin/me/change-password",
+  audience: "",
+  duration: 60,
+  maxRequests: 5,
+};
 export const gameRateRules = [
   {
     label: "POST /api/collections/game_players/auth-with-password",
@@ -19,6 +25,7 @@ export const gameRateRules = [
     duration: 60,
     maxRequests: 5,
   },
+  adminPasswordRule,
 ];
 export function withGameRateLimits(existing) {
   return {
@@ -30,6 +37,11 @@ export function withGameRateLimits(existing) {
       ),
     ],
   };
+}
+export function withAdminPasswordLimit(existing) {
+  if (!existing?.enabled) throw new Error("全局限速未启用，需单独复核已有规则。");
+  if (existing.rules.some((item) => item.label === adminPasswordRule.label)) return existing;
+  return { ...existing, rules: [adminPasswordRule, ...existing.rules] };
 }
 async function main() {
   const base = (process.env.PB_URL || "http://127.0.0.1:8090").replace(
@@ -71,6 +83,17 @@ async function main() {
     },
   );
   const current = await request("/api/settings", "GET", undefined, token);
+  if (process.argv.includes("--admin-password-only")) {
+    const rateLimits = withAdminPasswordLimit(current.rateLimits);
+    if (process.argv.includes("--apply") && rateLimits !== current.rateLimits)
+      await request("/api/settings", "PATCH", { rateLimits }, token);
+    const saved = await request("/api/settings", "GET", undefined, token);
+    const rule = saved.rateLimits.rules.find((item) => item.label === adminPasswordRule.label);
+    if (process.argv.includes("--apply") && (!saved.rateLimits.enabled || !rule))
+      throw new Error("管理员改密限速未通过回读。");
+    console.log(JSON.stringify({ enabled: saved.rateLimits.enabled, adminPasswordRule: rule || null }));
+    return;
+  }
   const rateLimits = withGameRateLimits(current.rateLimits);
   console.log(
     JSON.stringify({

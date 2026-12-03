@@ -1,26 +1,48 @@
 import type { AuthProvider } from "@refinedev/core";
 import type PocketBase from "pocketbase";
 import { ADMIN_HOME, ADMIN_LOGIN } from "./admin-routing.ts";
+import { isAdminRole, type AdminAccount, type SessionRole } from "./admin-roles.ts";
+
+export function storedRole(pb: PocketBase): SessionRole {
+  const record = pb.authStore.record;
+  if (!pb.authStore.isValid || record?.collectionName !== "game_admins") return null;
+  return isAdminRole(record.adminRole) || record.adminRole === "legacy" ? record.adminRole : null;
+}
+
+export function storeAdminIdentity(pb: PocketBase, token: string, me: Pick<AdminAccount, "id" | "displayName"> & { role?: unknown }) {
+  const record = pb.authStore.record;
+  if (pb.authStore.token !== token || record?.collectionName !== "game_admins" || record.id !== me.id)
+    throw new Error("登录状态已变化");
+  if (me.role !== undefined && !isAdminRole(me.role)) throw new Error("后台账号角色无效");
+  const role = me.role ?? "legacy";
+  if (typeof me.displayName !== "string") throw new Error("后台账号资料无效");
+  if (record.displayName !== me.displayName || record.adminRole !== role)
+    pb.authStore.save(token, { ...record, displayName: me.displayName, adminRole: role });
+  return role;
+}
 
 export function createAdminAuthProvider(pb: PocketBase): AuthProvider {
+  async function verify(token: string) {
+    const me = await pb.send<AdminAccount>("/api/questions/v1/admin/me", { method: "GET", requestKey: null });
+    return storeAdminIdentity(pb, token, me);
+  }
   return {
     login: async ({ account, password }) => {
+      let token = pb.authStore.token;
       try {
         if (typeof account !== "string" || !account.trim())
           throw new Error("请输入管理员账号");
-        await pb
+        const session = await pb
           .collection("game_admins")
           .authWithPassword(account.trim().toLowerCase(), password);
-        await pb.send("/api/questions/v1/admin/me", {
-          method: "GET",
-          requestKey: null,
-        });
+        token = session.token;
+        const role = await verify(token);
         return {
           success: true,
-          redirectTo: ADMIN_HOME,
+          redirectTo: role === "auditor" ? "/audit" : ADMIN_HOME,
         };
       } catch (error) {
-        pb.authStore.clear();
+        if (pb.authStore.token === token) pb.authStore.clear();
         const err = error as Error;
         return {
           success: false,
@@ -43,14 +65,12 @@ export function createAdminAuthProvider(pb: PocketBase): AuthProvider {
         pb.authStore.isValid &&
         pb.authStore.record?.collectionName === "game_admins"
       ) {
+        const token = pb.authStore.token;
         try {
-          await pb.send("/api/questions/v1/admin/me", {
-            method: "GET",
-            requestKey: null,
-          });
+          await verify(token);
           return { authenticated: true };
         } catch {
-          pb.authStore.clear();
+          if (pb.authStore.token === token) pb.authStore.clear();
         }
       }
 
@@ -59,7 +79,7 @@ export function createAdminAuthProvider(pb: PocketBase): AuthProvider {
         redirectTo: ADMIN_LOGIN,
       };
     },
-    getPermissions: async () => null,
+    getPermissions: async () => storedRole(pb),
     getIdentity: async () => {
       if (pb.authStore.isValid && pb.authStore.model) {
         return {

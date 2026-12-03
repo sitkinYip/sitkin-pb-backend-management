@@ -87,6 +87,53 @@ pnpm build
 
 修改 `backend/` 时，按 [后端说明](../backend/README.md) 构建隔离镜像并运行真实 PocketBase 集成测试、空库测试和旧库恢复副本演练。测试库必须临时创建，不能挂载生产 `pb_data`。新增结构使用新的迁移文件，不修改已经应用的迁移。
 
+## Windows 家庭网络白名单
+
+在家使用 1Panel 和后端发布连接，需要分别登记家庭网络的公网 IPv4。连同一家庭网络、走同一出口的电脑共用这个地址。即使面板和 SSH 都进不去，也可以先从浏览器登录阿里云控制台完成下面两项设置。
+
+### 首次在家添加
+
+1. **在家里的 Windows 电脑查出口地址。** 连接家庭网络，查询和测试时使用同样的 VPN 或代理设置。打开「开始 → PowerShell」，粘贴下面三行。成功后，屏幕上带 `/32` 的地址用来填安全组，表示只放行这一个 IPv4。以 `/usr/local/` 开头的整行稍后交给云助手。[公网 IPv4 查询服务说明](https://www.ipify.org/)
+
+   ```powershell
+   $homeIPv4 = (Invoke-RestMethod 'https://api.ipify.org?format=json' -ErrorAction Stop).ip
+   "$homeIPv4/32"
+   "/usr/local/sbin/set-home-ssh-ip $homeIPv4"
+   ```
+
+2. **给 1Panel 添加安全组规则。** 登录阿里云，进入「云服务器 ECS → 华南 2（河源）→ 实例」，点开运行 1Panel 的实例，记下实例的**公网 IPv4**，第 4 步连接服务器时要用。在该实例的「安全组 → 管理规则 → 入方向」点「添加规则」，按下表填写。保存后，在家庭电脑的浏览器里打开平时用的完整 1Panel HTTPS 地址并登录。地址包含 `:8060` 和自己的安全入口路径，可以提前存进个人密码管理器。[ECS 控制台](https://ecs.console.aliyun.com/)
+
+   | 字段 | 填写内容 |
+   | --- | --- |
+   | 授权策略 / 优先级 | 允许 / `1` |
+   | 协议 / 目的端口 | 自定义 TCP / `8060`（范围形式填 `8060/8060`） |
+   | 访问来源（授权对象） | PowerShell 输出的家庭公网 IPv4，含 `/32` |
+   | 描述 | `1Panel 家庭`，以后靠它找到这条规则 |
+
+3. **给 `server.command` 使用的 SSH 密码登录添加来源。** 在河源 ECS 的「云助手 → 创建/执行命令」选择同一台实例、命令类型 `Shell`、执行用户 `root`、立即执行。粘贴 PowerShell 输出的整条 `/usr/local/sbin/set-home-ssh-ip …` 命令，命令末尾是家庭公网 IPv4 裸地址。执行结果出现 `Home SSH password source: …/32` 后，再用云助手执行 `/usr/local/sbin/set-home-ssh-ip --show` 核对地址。脚本只更新一个家庭来源。安全组的 TCP `22` 同时供 GitHub Actions 密钥发布使用，家庭授权只需这一步。[河源云助手](https://ecs.console.aliyun.com/cloud-assistant/region/cn-heyuan/server) · [云助手执行命令说明](https://help.aliyun.com/zh/ecs/user-guide/use-the-immediate-execution-feature)
+
+4. **在家庭电脑验证 SSH。** 先在同一实例的云助手执行 `ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub`，记下输出中的 `SHA256:…` 主机指纹。在 Windows PowerShell 执行下面第一行，按提示粘贴第 2 步记下的 **ECS 公网 IPv4** 并回车，再执行第二行。第一次连接会显示 ED25519 指纹，和云助手结果完全一致时才输入 `yes`。随后在 SSH 的密码提示中输入服务器 root 密码，输入时屏幕不回显。看到 `root` 并回到 PowerShell，就验证了从家里新建的密码连接。
+
+   ```powershell
+   $ecsIPv4 = Read-Host '粘贴河源 ECS 实例的公网 IPv4'
+   ssh.exe -4 -p 22 -o HostKeyAlgorithms=ssh-ed25519 -o StrictHostKeyChecking=ask -o PreferredAuthentications=password "root@$ecsIPv4" whoami
+   ```
+
+   如果 PowerShell 提示找不到 `ssh.exe`，在 Windows「设置」中搜索「可选功能」，安装「OpenSSH 客户端」后重新打开 PowerShell。日常登录和白名单验证到这里即可。需要正式发布 PocketBase 时，再按发布文档在 WSL 中建立专用连接。[微软 OpenSSH 安装说明](https://learn.microsoft.com/zh-cn/windows-server/administration/openssh/openssh_install_firstuse) · [Windows 上的发布连接](pocketbase-release-program.md#windows-上的发布连接)
+
+### 家庭 IP 变化后
+
+在新的家庭网络出口重做第 1 步，然后更新下面两处。用新开的浏览器窗口和新的 SSH 连接验证，已打开的会话可能仍然可用。
+
+| 入口 | 更新位置与操作 | 验证 |
+| --- | --- | --- |
+| 1Panel | 在安全组入方向找到描述为 `1Panel 家庭` 的 `8060` 规则，点「编辑」，将来源替换为新的 `IPv4/32`。 | 新开浏览器窗口，用完整地址登录面板。 |
+| `server.command` / SSH | 在云助手对同一实例执行新生成的 `set-home-ssh-ip` 命令。脚本替换旧家庭 IP，办公来源单独保留。 | 用 `--show` 查看新地址，再运行第 4 步看到 `root`。 |
+
+面板连接超时，先核对 `8060` 规则的来源和端口。SSH 提示 `Permission denied (publickey)`，先在云助手用 `--show` 核对。浏览器配了代理而 SSH 直连时，两者可能有不同出口，最简单的排查方式是让两者都走家庭直连，再查 IP、更新并验证。
+
+以后要撤销家庭访问，删除安全组中描述为 `1Panel 家庭` 的那一条规则，并在云助手执行 `/usr/local/sbin/set-home-ssh-ip --clear`。随后执行 `/usr/local/sbin/set-home-ssh-ip --show` 应看到 `Home IPv4: not set`。
+
 ## 生产后端与数据库维护
 
 真实生产只读检查、备份、迁移、镜像切换和恢复统一遵循 [PocketBase 后端迁移与生产发布安全规范](backend-release-safety.md)，普通受支持增量升级使用 [PocketBase 人工闸门发布程序](pocketbase-release-program.md)，并启用项目 Skill `questions-pocketbase-production`。

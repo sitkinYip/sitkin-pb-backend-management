@@ -45,6 +45,8 @@ pnpm build                        # 生成 dist/，无需 Docker
 
 ## 发布边界
 
+在家用 Windows 登录 1Panel 或建立后端发布连接，首次放行和家庭公网 IP 变化后的操作见 [Windows 家庭网络白名单](docs/project-maintenance-and-release.md#windows-家庭网络白名单)。
+
 | 内容 | 发布方式 | 数据库影响 |
 | --- | --- | --- |
 | 管理前端 | push `main` 触发 Action，上传 `dist/` | 不修改数据库，也不更新 PB 容器 |

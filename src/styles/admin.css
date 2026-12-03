@@ -370,6 +370,45 @@ select {
   display: flex;
   justify-content: flex-end;
 }
+.admin-nfc-tasks {
+  display: grid;
+  gap: 8px;
+  max-height: min(36vh, 22rem);
+  overflow-y: auto;
+}
+.admin-nfc-tasks .ant-radio-wrapper {
+  min-height: 44px;
+  align-items: center;
+  margin: 0;
+  padding: 4px;
+  overflow-wrap: anywhere;
+}
+.admin-nfc-tasks small {
+  display: block;
+}
+.admin-nfc-entry .ant-descriptions-item-content {
+  overflow-wrap: anywhere;
+}
+.admin-nfc-entry .admin-extra-form > .ant-alert,
+.admin-nfc-entry .admin-extra-form > [role="status"] {
+  margin-bottom: 22px;
+}
+.admin-nfc-tasks .ant-radio-disabled + span {
+  color: var(--admin-muted);
+}
+.admin-nfc-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.admin-nfc-result [role="status"] {
+  margin-inline-start: 8px;
+}
+.admin-nfc-result .ant-qrcode {
+  max-width: 100%;
+  justify-self: center;
+}
 .admin-editor .ant-card-small {
   border-color: var(--admin-line);
   background: var(--admin-surface);
@@ -864,6 +903,9 @@ select {
   }
   .admin-editor-actions .ant-btn {
     min-width: 88px;
+  }
+  .admin-nfc-entry .ant-btn:not(.ant-btn-sm) {
+    min-height: 44px;
   }
   .ant-modal {
     max-width: calc(100vw - 24px);

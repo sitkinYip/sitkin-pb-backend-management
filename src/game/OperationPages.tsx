@@ -1,8 +1,10 @@
 import { LivePreview } from "./preview/LivePreview";
 import { AdminTable, EditorDrawer, Field, PageCard } from "./ui";
 import { PlayerTitleEditor } from "./PlayerTitleEditor";
+import { NfcEntryDrawer } from "./NfcEntryDrawer";
+import { pb } from "../pocketbase";
 import { auditActionLabels, entityLabels } from "./display-labels";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   App,
@@ -81,6 +83,25 @@ export function OperationPage({
 }
 function Players({ catalog, refresh }: Props) {
   const [titlePlayer, setTitlePlayer] = useState<GamePlayer | null>(null);
+  const [nfcPlayerId, setNfcPlayerId] = useState<string | null>(null);
+  const nfcTrigger = useRef<HTMLElement | null>(null);
+  const nfcPlayer = catalog.players.find(
+    (row) => row.id === nfcPlayerId && row.status === "active",
+  );
+  useEffect(
+    () =>
+      pb.authStore.onChange(() => {
+        nfcTrigger.current = null;
+        setNfcPlayerId(null);
+      }),
+    [],
+  );
+  useEffect(() => {
+    if (!nfcPlayerId) {
+      nfcTrigger.current?.focus({ preventScroll: true });
+      nfcTrigger.current = null;
+    }
+  }, [nfcPlayerId]);
   const [search, setSearch] = useState("");
   const [form] = Form.useForm(),
     [actionForm] = Form.useForm();
@@ -144,6 +165,16 @@ function Players({ catalog, refresh }: Props) {
             title: "操作",
             render: (_, row: GamePlayer & { status: string }) => (
               <Space wrap>
+                <Button
+                  disabled={row.status !== "active"}
+                  title={row.status !== "active" ? "玩家已停用，无法制卡" : undefined}
+                  onClick={(event) => {
+                    nfcTrigger.current = event.currentTarget;
+                    setNfcPlayerId(row.id);
+                  }}
+                >
+                  生成 NFC 内容
+                </Button>
                 <Button
                   disabled={!catalog.capabilities?.playerTitles}
                   title={
@@ -223,6 +254,13 @@ function Players({ catalog, refresh }: Props) {
           />
         </Form>
       </Modal>
+      {nfcPlayer && (
+        <NfcEntryDrawer
+          key={nfcPlayer.id}
+          player={nfcPlayer}
+          onClose={() => setNfcPlayerId(null)}
+        />
+      )}
       {titlePlayer && (
         <PlayerTitleEditor
           key={titlePlayer.id}
@@ -270,6 +308,7 @@ function Players({ catalog, refresh }: Props) {
             <Field
               name="password"
               label="新的临时密码"
+              preserve={false}
               rules={[{ required: true, min: 10, max: 71 }]}
             >
               <Input.Password autoComplete="new-password" />

@@ -92,6 +92,8 @@ select {
   gap: 12px;
 }
 .admin-header-context > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
   color: var(--admin-ink);
@@ -577,12 +579,13 @@ select {
 }
 .admin-media-input-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
 }
 .admin-media-input-row > .ant-input-affix-wrapper {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 160px;
 }
 .admin-media-input-row > .ant-btn {
   flex: none;
@@ -620,13 +623,58 @@ select {
   text-align: center;
   overflow-wrap: anywhere;
 }
-.admin-resource-account {
-  display: inline-block;
-  max-width: 180px;
+.admin-resource-library {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.admin-resource-toolbar, .admin-resource-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.admin-resource-toolbar {
+  justify-content: space-between;
+}
+.admin-resource-file.ant-list-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: start;
+}
+.admin-resource-thumb.ant-btn {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  padding: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  vertical-align: middle;
-  white-space: nowrap;
+}
+.admin-resource-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.admin-resource-detail {
+  flex: 1 1 120px;
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.admin-resource-detail > :last-child {
+  font-size: 12px;
+}
+.admin-resource-manual { display: grid; gap: 4px; }
+.admin-resource-search { margin-bottom: 8px; }
+.admin-upload-feedback {
+  flex: 1 0 100%;
+  min-width: 0;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.admin-upload-feedback .ant-alert-description .ant-btn {
+  margin-inline-start: 8px;
 }
 .admin-resource-page .ant-upload-hint {
   padding: 0 16px;
@@ -772,10 +820,12 @@ select {
   .admin-header-context > span {
     font-size: 14px;
   }
-  .admin-header-user,
-  .admin-resource-account {
+  .admin-header-user {
     display: none;
   }
+  .admin-resource-status.ant-btn { padding-inline: 8px; }
+  .admin-resource-actions .ant-btn, .admin-resource-toolbar .ant-btn { min-height: 40px; }
+  .admin-resource-library .ant-pagination { display: flex; flex-wrap: wrap; }
   .admin-header-tools {
     gap: 8px;
   }

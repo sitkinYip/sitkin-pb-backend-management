@@ -5,6 +5,7 @@ import { createServer } from "vite";
 
 let vite;
 let alistService;
+let alistSession;
 
 before(async () => {
   // Load the actual browser service with Vite's import.meta.env handling.
@@ -17,6 +18,9 @@ before(async () => {
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   ({ alistService } = await vite.ssrLoadModule("/src/services/alist.ts"));
+  ({ alistSession } = await vite.ssrLoadModule(
+    "/src/services/alist-session.ts",
+  ));
 });
 
 after(async () => {
@@ -24,19 +28,37 @@ after(async () => {
 });
 
 function fixture(t, { token = "test-token", response } = {}) {
-  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const descriptor = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "localStorage",
+  );
+  const storage = new Map(
+    token
+      ? [
+          ["alist_token", token],
+          ["alist_username", "tester"],
+        ]
+      : [],
+  );
   Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
-    value: { getItem: () => token },
+    value: {
+      getItem: (key) => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+      removeItem: (key) => storage.delete(key),
+    },
   });
   t.after(() => {
-    if (descriptor) Object.defineProperty(globalThis, "localStorage", descriptor);
+    if (descriptor)
+      Object.defineProperty(globalThis, "localStorage", descriptor);
     else delete globalThis.localStorage;
   });
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     calls.push({ url, ...options });
-    return Response.json(response ?? { code: 200, data: null });
+    return typeof response === "function"
+      ? response(url, options)
+      : Response.json(response ?? { code: 200, data: null });
   });
   return calls;
 }
@@ -109,11 +131,14 @@ test("renaming works without crypto.randomUUID on the HTTP development domain", 
   t.mock.method(globalThis.crypto, "randomUUID", () => {
     throw new Error("randomUUID must not be required");
   });
-  const result = await alistService.uploadFile(new File(["x"], "中文.png"), "img");
+  const result = await alistService.uploadFile(
+    new File(["x"], "中文.png"),
+    "img",
+  );
   assert.match(result.filename, /^[a-f0-9]{32}\.png$/);
 });
 
-test("large uploads keep task IDs and polling uses the renamed directory entry", async (t) => {
+test("large uploads keep task IDs and confirm the exact renamed object if the task is unavailable", async (t) => {
   const calls = fixture(t, {
     response: { code: 200, data: { task: { id: "upload-task" } } },
   });
@@ -126,31 +151,30 @@ test("large uploads keep task IDs and polling uses the renamed directory entry",
   assert.match(result.filename, /^[a-f0-9]{32}\.mp4$/);
   assert.equal(result.url, alistService.getPublicUrl(result.filename, "video"));
 
-  const pending = [];
-  t.mock.method(globalThis, "setTimeout", (callback) => {
-    pending.push(callback);
-    return 0;
+  fastPolling(t);
+  const seen = [];
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    seen.push(new URL(url).pathname);
+    if (url.includes("/info?tid=upload-task"))
+      return Response.json({ code: 404, message: "task not found" });
+    assert.equal(
+      JSON.parse(opts.body).path,
+      alistService.getUploadPath(result.filename, "video"),
+    );
+    return Response.json({
+      code: 200,
+      data: { name: result.filename, is_dir: false },
+    });
   });
-  t.mock.method(globalThis, "fetch", async () =>
-    Response.json({ code: 200, data: [] }),
+  assert.equal(
+    await alistService.waitForUpload(
+      result,
+      "video",
+      new AbortController().signal,
+    ),
+    true,
   );
-  t.mock.method(alistService, "listFiles", async (type, refresh) => {
-    assert.equal(type, "video");
-    assert.equal(refresh, true);
-    return [{ name: result.filename }];
-  });
-  let completed = 0;
-  alistService.pollUploadTask(
-    result.taskId,
-    result.filename,
-    "video",
-    () => completed++,
-    (message) => assert.fail(message),
-  );
-  assert.equal(pending.length, 1);
-  await pending.shift()();
-  assert.equal(completed, 1);
-  assert.equal(pending.length, 0);
+  assert.deepEqual(seen, ["/api/task/upload/info", "/api/fs/get"]);
 });
 
 test("exactly 50 MB remains synchronous", async (t) => {
@@ -164,15 +188,322 @@ test("exactly 50 MB remains synchronous", async (t) => {
 
 test("logged-out uploads do not send a request", async (t) => {
   const calls = fixture(t, { token: null });
-  await assert.rejects(alistService.uploadFile(new File(["x"], "a.png"), "img"), {
-    message: "请先登录",
-  });
+  await assert.rejects(
+    alistService.uploadFile(new File(["x"], "a.png"), "img"),
+    {
+      message: "请先登录",
+    },
+  );
   assert.equal(calls.length, 0);
 });
 
 test("Alist errors are surfaced without returning a CDN URL", async (t) => {
   fixture(t, { response: { code: 500, message: "storage unavailable" } });
-  await assert.rejects(alistService.uploadFile(new File(["x"], "a.png"), "img"), {
-    message: "storage unavailable",
+  await assert.rejects(
+    alistService.uploadFile(new File(["x"], "a.png"), "img"),
+    {
+      message: "storage unavailable",
+    },
+  );
+});
+
+function fastPolling(t) {
+  t.mock.method(globalThis, "setTimeout", (callback) => {
+    queueMicrotask(callback);
+    return 0;
   });
+}
+
+test("existing special filenames are encoded as a single CDN path segment, new uploads preserve only the safe extension", async (t) => {
+  const calls = fixture(t);
+  const name = "开 场+50% #1?🎬.MP4";
+  const publicLink = new URL(alistService.getPublicUrl(name, "video"));
+  assert.equal(publicLink.hash + publicLink.search, "");
+  assert.equal(decodeURIComponent(publicLink.pathname.split("/").at(-1)), name);
+  assert.match(alistService.getPublicUrl("原%2F片.png", "img"), /%252F/);
+  const result = await alistService.uploadFile(
+    new File(["same bytes"], name, { type: "video/mp4" }),
+    "video",
+  );
+  assert.match(result.filename, /^[a-f0-9]{32}\.mp4$/);
+  assert.equal(calls[0].body.name, name);
+  assert.equal(await calls[0].body.text(), "same bytes");
+});
+
+test("cached credentials are verified by /me; HTTP and envelope 401 expire the whole AList session", async (t) => {
+  const calls = fixture(t);
+  for (const reject of [
+    () => new Response("login required", { status: 401 }),
+    () => Response.json({ code: 401 }),
+  ]) {
+    localStorage.setItem("alist_token", "cached-token");
+    t.mock.method(globalThis, "fetch", async (url, opts) => {
+      calls.push({ url, ...opts });
+      return url.endsWith("/api/me")
+        ? Response.json({ code: 200, data: { username: "tester", role: 0 } })
+        : reject();
+    });
+    await alistSession.verify();
+    assert.equal(alistSession.snapshot().status, "connected");
+    assert.equal(calls.at(-1).headers.Authorization, "cached-token");
+    await assert.rejects(alistService.listDirectory("img"), { code: 401 });
+    assert.equal(alistSession.snapshot().status, "expired");
+    assert.equal(localStorage.getItem("alist_token"), null);
+  }
+});
+
+test("directory permission and upstream token failures leave the AList login intact; a lost connection can recover", async (t) => {
+  fixture(t);
+  const me = () =>
+    Response.json({ code: 200, data: { username: "tester", role: 0 } });
+  t.mock.method(globalThis, "fetch", async () => me());
+  await alistSession.verify();
+  for (const [code, message] of [
+    [403, "Permission denied"],
+    [500, "upstream storage token is expired"],
+  ]) {
+    t.mock.method(globalThis, "fetch", async () =>
+      Response.json({ code, message }),
+    );
+    await assert.rejects(alistService.listDirectory("video"), { code });
+    assert.equal(alistSession.snapshot().status, "connected");
+  }
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new TypeError("Network error");
+  });
+  await alistSession.verify();
+  assert.equal(alistSession.snapshot().status, "unavailable");
+  assert.ok(localStorage.getItem("alist_token"));
+  t.mock.method(globalThis, "fetch", async () => me());
+  await alistSession.verify();
+  assert.equal(alistSession.snapshot().status, "connected");
+});
+
+test("overlapping identity checks coalesce; an old 401 cannot clear credentials from another tab", async (t) => {
+  let finish;
+  const calls = fixture(t, {
+    response: () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  });
+  const first = alistSession.verify();
+  const second = alistSession.verify();
+  assert.equal(first, second);
+  assert.equal(calls.length, 1);
+  localStorage.setItem("alist_token", "other-tab");
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ code: 200, data: { username: "next", role: 0 } }),
+  );
+  await alistSession.verify();
+  finish(Response.json({ code: 401 }));
+  await first;
+  assert.equal(localStorage.getItem("alist_token"), "other-tab");
+  assert.equal(alistSession.snapshot().username, "next");
+});
+
+test("a guest identity or a disabled identity cannot appear connected", async (t) => {
+  fixture(t);
+  for (const user of [
+    { username: "visitor", role: 1 },
+    { username: "visitor", role: [1] },
+    { username: "tester", role: 0, disabled: true },
+  ]) {
+    localStorage.setItem("alist_token", "cached");
+    t.mock.method(globalThis, "fetch", async () =>
+      Response.json({ code: 200, data: user }),
+    );
+    await alistSession.verify();
+    assert.equal(alistSession.snapshot().status, "expired");
+  }
+});
+
+test("background uploads only complete on confirmed success; failure, timeout and abort are distinct", async (t) => {
+  const receipt = { filename: "a.mp4", taskId: "t", url: "/a.mp4" };
+  let state = 2;
+  fixture(t, {
+    response: () => Response.json({ code: 200, data: { id: "t", state } }),
+  });
+  t.mock.method(globalThis, "fetch", async (url) =>
+    Response.json({
+      code: 200,
+      data: url.endsWith("/me") ? { username: "tester" } : { id: "t", state },
+    }),
+  );
+  await alistSession.verify();
+  fastPolling(t);
+  for (state of [2, "succeeded"])
+    assert.equal(
+      await alistService.waitForUpload(
+        receipt,
+        "video",
+        new AbortController().signal,
+      ),
+      true,
+    );
+  for (state of [4, 7, "canceled", "failed"])
+    await assert.rejects(
+      alistService.waitForUpload(
+        receipt,
+        "video",
+        new AbortController().signal,
+      ),
+      { code: 422 },
+    );
+  state = "running";
+  let time = 0;
+  t.mock.method(Date, "now", () => (time += 45_000));
+  assert.equal(
+    await alistService.waitForUpload(
+      receipt,
+      "video",
+      new AbortController().signal,
+    ),
+    false,
+  );
+  const stopped = new AbortController();
+  stopped.abort();
+  await assert.rejects(
+    alistService.waitForUpload(receipt, "video", stopped.signal),
+    { name: "AbortError" },
+  );
+});
+
+test("an async upload with no task ID must confirm its own object before handing back its link", async (t) => {
+  let receipt;
+  const calls = fixture(t, {
+    response: (url) =>
+      Response.json({
+        code: 200,
+        data: url.endsWith("/get")
+          ? { name: receipt.filename, is_dir: false }
+          : null,
+      }),
+  });
+  const file = new File(["test"], "庆典 #1.mp4");
+  Object.defineProperty(file, "size", { value: 51 * 1024 * 1024 });
+  receipt = await alistService.uploadFile(file, "video");
+  assert.equal(receipt.confirmByPath, true);
+  fastPolling(t);
+  assert.equal(
+    await alistService.waitForUpload(
+      receipt,
+      "video",
+      new AbortController().signal,
+    ),
+    true,
+  );
+  assert.deepEqual(
+    calls.map((c) => new URL(c.url).pathname),
+    ["/api/fs/put", "/api/fs/get"],
+  );
+  assert.equal(
+    JSON.parse(calls[1].body).path,
+    alistService.getUploadPath(receipt.filename, "video"),
+  );
+});
+
+test("an interrupted PUT checks its assigned filename without sending the bytes a second time", async (t) => {
+  let filename;
+  const calls = fixture(t, {
+    response: (url, options) => {
+      if (url.endsWith("/put")) {
+        filename = decodeURIComponent(options.headers["File-Path"])
+          .split("/")
+          .at(-1);
+        throw new TypeError("Connection interrupted after upload");
+      }
+      return Response.json({
+        code: 200,
+        data: url.endsWith("/me")
+          ? { username: "tester" }
+          : { name: filename, is_dir: false },
+      });
+    },
+  });
+  const receipt = await alistService.uploadFile(
+    new File(["x"], "🙂 #1.png"),
+    "img",
+  );
+  assert.equal(receipt.interrupted, true);
+  assert.equal(receipt.filename, filename);
+  fastPolling(t);
+  assert.equal(
+    await alistService.waitForUpload(
+      receipt,
+      "img",
+      new AbortController().signal,
+    ),
+    true,
+  );
+  assert.equal(calls.filter((c) => c.method === "PUT").length, 1);
+});
+
+test("expiry detected elsewhere interrupts a pending upload as a login challenge and permits checking the same task", async (t) => {
+  const entered = Promise.withResolvers();
+  const oldResponse = Promise.withResolvers();
+  let expired = false,
+    hold = true;
+  const calls = fixture(t, {
+    response: (url) => {
+      if (url.endsWith("/me"))
+        return Response.json({
+          code: expired ? 401 : 200,
+          data: { username: "tester" },
+        });
+      if (hold) {
+        entered.resolve();
+        return oldResponse.promise;
+      }
+      return Response.json({ code: 200, data: { id: "submitted", state: 2 } });
+    },
+  });
+  await alistSession.verify();
+  const receipt = { taskId: "submitted", filename: "a.mp4", url: "/a.mp4" };
+  fastPolling(t);
+  const checking = alistService.waitForUpload(
+    receipt,
+    "video",
+    new AbortController().signal,
+  );
+  await entered.promise;
+  expired = true;
+  await alistSession.verify();
+  oldResponse.resolve(
+    Response.json({ code: 200, data: { id: "submitted", state: 2 } }),
+  );
+  await assert.rejects(checking, { code: 401 });
+  hold = expired = false;
+  localStorage.setItem("alist_token", "reconnected");
+  await alistSession.verify();
+  assert.equal(
+    await alistService.waitForUpload(
+      receipt,
+      "video",
+      new AbortController().signal,
+    ),
+    true,
+  );
+  assert.equal(calls.filter((c) => c.method === "PUT").length, 0);
+});
+
+test("delayed business-account changes in another tab preserve the new owner's credentials and clear unrelated ones", async (t) => {
+  fixture(t, { response: { code: 200, data: { username: "verified" } } });
+  let owner = "previous-admin";
+  const readOwner = () => owner;
+  alistSession.bindOwner(readOwner);
+  assert.equal(localStorage.getItem("alist_admin_owner"), owner);
+  await alistSession.verify();
+  // A background tab wakes after the foreground tab finished both account changes.
+  owner = "new-admin";
+  localStorage.setItem("alist_admin_owner", owner);
+  localStorage.setItem("alist_token", "new-resource-session");
+  alistSession.bindOwner(readOwner);
+  await alistSession.verify();
+  assert.equal(localStorage.getItem("alist_token"), "new-resource-session");
+  assert.equal(alistSession.snapshot().status, "connected");
+  owner = "unrelated-admin";
+  alistSession.bindOwner(readOwner);
+  assert.equal(localStorage.getItem("alist_token"), null);
+  assert.equal(alistSession.snapshot().status, "disconnected");
 });

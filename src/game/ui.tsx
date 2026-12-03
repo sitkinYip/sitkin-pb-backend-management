@@ -18,6 +18,7 @@ import type { CardProps, DrawerProps, FormItemProps, TableProps } from "antd";
 import { BookOutlined, SwapOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { fieldGuides, pageGuides } from "./guidance";
+import { EditorVisible } from "../contexts/editor-visibility";
 
 export function PageCard({
   title,
@@ -159,7 +160,9 @@ export function EditorDrawer({
           <div className="admin-editor-actions">{extra}</div>
         ) : undefined)
       }
-    />
+    >
+      <EditorVisible.Provider value={props.open ?? true}>{props.children}</EditorVisible.Provider>
+    </Drawer>
   );
 }
 

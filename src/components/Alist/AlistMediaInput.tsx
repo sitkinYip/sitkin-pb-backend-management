@@ -1,13 +1,10 @@
-import React, { useEffect, useId, useRef, useState } from "react";
-import { Input, Button, message, ConfigProvider } from "antd";
-import {
-  EyeOutlined,
-  LoadingOutlined,
-  UpOutlined,
-  UploadOutlined,
-} from "@ant-design/icons";
-import { alistService } from "@/services/alist";
-import { LoginModal } from "./LoginModal";
+import React, { useContext, useEffect, useId, useState } from "react";
+import { Input, Button, ConfigProvider, Modal } from "antd";
+import { EyeOutlined, FolderOpenOutlined, UpOutlined } from "@ant-design/icons";
+import { mediaTypes } from "../../services/alist";
+import { AlistLibrary } from "./AlistLibrary";
+import { AlistUpload } from "./AlistUpload";
+import { EditorVisible } from "../../contexts/editor-visibility";
 import { CSSProperties } from "react";
 
 interface AlistMediaInputProps {
@@ -31,12 +28,14 @@ export const AlistMediaInput: React.FC<AlistMediaInputProps> = ({
   style,
   className,
 }) => {
-  const [uploading, setUploading] = useState(false);
-  const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewError, setPreviewError] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const previewId = useId();
+  const visible = useContext(EditorVisible);
+  useEffect(() => {
+    if (!visible) setPickerOpen(false);
+  }, [visible]);
   const { componentDisabled } = ConfigProvider.useConfig();
   const isDisabled = disabled ?? componentDisabled;
   const previewUrl = value?.trim() || "";
@@ -46,86 +45,7 @@ export const AlistMediaInput: React.FC<AlistMediaInputProps> = ({
     setPreviewError(false);
   }, [previewUrl, type]);
 
-  const handleUploadClick = () => {
-    if (isDisabled) return;
-    // 检查 Token
-    if (!alistService.checkToken()) {
-      setLoginModalOpen(true);
-      return;
-    }
-    // 触发文件选择
-    fileInputRef.current?.click();
-  };
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || isDisabled) return;
-
-    // 清空 input value，防止选择相同文件不触发 onChange
-    e.target.value = "";
-
-    try {
-      setUploading(true);
-      const { url } = await alistService.uploadFile(file, type);
-      message.success("上传成功");
-      onChange?.(url);
-    } catch (error: unknown) {
-      const err = error as { message?: string };
-      const AUTH_PATTERNS = [
-        "请先登录",
-        "token is expired",
-        "token is invalid",
-        "invalid or expired",
-        "unauthorized",
-      ];
-      const isAuth = AUTH_PATTERNS.some((p) =>
-        err.message?.toLowerCase().includes(p.toLowerCase()),
-      );
-      if (isAuth) {
-        setLoginModalOpen(true);
-      } else {
-        message.error(err.message || "上传失败");
-      }
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const handleLoginSuccess = () => {
-    setLoginModalOpen(false);
-    // 登录成功后，自动触发文件选择
-    fileInputRef.current?.click();
-  };
-
-  const getAcceptType = () => {
-    switch (type) {
-      case "img":
-        return "image/*";
-      case "video":
-        return "video/*";
-      case "audio":
-        return "audio/*";
-      default:
-        return "*/*";
-    }
-  };
-
-  const getPlaceholder = () => {
-    if (placeholder) return placeholder;
-    switch (type) {
-      case "img":
-        return "输入图片链接或上传";
-      case "video":
-        return "输入视频链接或上传";
-      case "audio":
-        return "输入音频链接或上传";
-      default:
-        return "输入链接或上传";
-    }
-  };
-
-  const previewLabel =
-    type === "video" ? "视频" : type === "audio" ? "音频" : "图片";
+  const previewLabel = mediaTypes[type].label;
 
   const mediaPreview = () => {
     if (previewError)
@@ -175,7 +95,7 @@ export const AlistMediaInput: React.FC<AlistMediaInputProps> = ({
           id={id}
           value={value}
           onChange={(e) => onChange?.(e.target.value)}
-          placeholder={getPlaceholder()}
+          placeholder={placeholder || "输入" + previewLabel + "链接"}
           disabled={isDisabled}
           allowClear
         />
@@ -195,13 +115,21 @@ export const AlistMediaInput: React.FC<AlistMediaInputProps> = ({
           </Button>
         )}
         <Button
-          icon={uploading ? <LoadingOutlined /> : <UploadOutlined />}
-          htmlType="button"
-          onClick={handleUploadClick}
-          disabled={isDisabled || uploading}
+          icon={<FolderOpenOutlined />}
+          disabled={isDisabled}
+          onClick={() => setPickerOpen(true)}
         >
-          {uploading ? "上传中" : "上传"}
+          从资源库选
         </Button>
+        {visible && (
+          <AlistUpload
+            key={type}
+            type={type}
+            fieldValue={value ?? ""}
+            disabled={isDisabled}
+            onUploaded={({ url }) => onChange?.(url)}
+          />
+        )}
       </div>
 
       {previewOpen && previewUrl && (
@@ -214,21 +142,23 @@ export const AlistMediaInput: React.FC<AlistMediaInputProps> = ({
         </div>
       )}
 
-      {/* 隐藏的文件输入框 */}
-      <input
-        type="file"
-        disabled={isDisabled}
-        ref={fileInputRef}
-        style={{ display: "none" }}
-        accept={getAcceptType()}
-        onChange={handleFileChange}
-      />
-
-      <LoginModal
-        open={loginModalOpen}
-        onSuccess={handleLoginSuccess}
-        onCancel={() => setLoginModalOpen(false)}
-      />
+      {visible && pickerOpen && !isDisabled && (
+        <Modal
+          open
+          title={"选用" + previewLabel}
+          width={720}
+          footer={null}
+          onCancel={() => setPickerOpen(false)}
+        >
+          <AlistLibrary
+            type={type}
+            onSelect={(url) => {
+              onChange?.(url);
+              setPickerOpen(false);
+            }}
+          />
+        </Modal>
+      )}
     </div>
   );
 };

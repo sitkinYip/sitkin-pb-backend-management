@@ -1,80 +1,83 @@
-import React, { useState, useEffect } from "react";
-import { Button, Space, Typography, Popconfirm, Tooltip } from "antd";
-import { CloudOutlined } from "@ant-design/icons";
-import { alistService } from "@/services/alist";
+import { useState } from "react";
+import { App, Button, Dropdown } from "antd";
+import {
+  CloudOutlined,
+  DisconnectOutlined,
+  ReloadOutlined,
+} from "@ant-design/icons";
+import { alistSession } from "../../services/alist-session";
 import { LoginModal } from "./LoginModal";
+import { useAlistSession } from "./useAlistSession";
 
-const { Text } = Typography;
-
-export const AlistStatus: React.FC = () => {
-  const [username, setUsername] = useState<string | null>(null);
-  const [loginModalOpen, setLoginModalOpen] = useState(false);
-
-  const checkLoginStatus = () => {
-    if (alistService.checkToken()) {
-      setUsername(alistService.getUsername());
-    } else {
-      setUsername(null);
-    }
-  };
-
-  useEffect(() => {
-    checkLoginStatus();
-
-    const handleLogin = () => checkLoginStatus();
-    const handleLogout = () => checkLoginStatus();
-
-    window.addEventListener("alist-login", handleLogin);
-    window.addEventListener("alist-logout", handleLogout);
-
-    return () => {
-      window.removeEventListener("alist-login", handleLogin);
-      window.removeEventListener("alist-logout", handleLogout);
-    };
-  }, []);
-
-  const handleLogout = () => {
-    alistService.logout();
-  };
-
+export function AlistStatus() {
+  const { status, username } = useAlistSession();
+  const { message } = App.useApp();
+  const [loginOpen, setLoginOpen] = useState(false);
+  if (status === "connected" || status === "unavailable") {
+    const label = status === "connected" ? "资源库已连接" : "资源库连接异常";
+    return (
+      <Dropdown
+        trigger={["click"]}
+        menu={{
+          items: [
+            { key: "account", label: username, disabled: true },
+            { key: "check", label: "重新检查连接", icon: <ReloadOutlined /> },
+            {
+              key: "disconnect",
+              label: "断开资源库",
+              icon: <DisconnectOutlined />,
+            },
+          ],
+          onClick: async ({ key }) => {
+            if (key === "check") {
+              await alistSession.verify();
+              if (alistSession.snapshot().status === "connected")
+                void message.success("资源库连接正常");
+            }
+            if (key === "disconnect") {
+              try {
+                await alistSession.disconnect();
+              } catch (e) {
+                void message.warning((e as Error).message);
+              }
+            }
+          },
+        }}
+      >
+        <Button
+          icon={<CloudOutlined />}
+          title={username ? label + " · " + username : label}
+          aria-label={label}
+          className="admin-resource-status"
+        >
+          {label}
+        </Button>
+      </Dropdown>
+    );
+  }
+  const label =
+    status === "checking"
+      ? "检查资源库"
+      : status === "expired"
+        ? "资源库已过期"
+        : "连接资源库";
   return (
     <>
-      <Space>
-        {username ? (
-          <Space>
-            <Text
-              type="secondary"
-              className="admin-resource-account"
-              title={username}
-            >
-              资源库 · {username}
-            </Text>
-            <Popconfirm
-              title="断开资源库连接？不会退出管理后台。"
-              onConfirm={handleLogout}
-            >
-              <Button type="link" size="small" danger>
-                断开资源库
-              </Button>
-            </Popconfirm>
-          </Space>
-        ) : (
-          <Tooltip title="上传图片、视频或音频时需要单独登录 Alist；已有链接可直接使用。">
-            <Button
-              icon={<CloudOutlined />}
-              onClick={() => setLoginModalOpen(true)}
-            >
-              连接资源库
-            </Button>
-          </Tooltip>
-        )}
-      </Space>
-
-      <LoginModal
-        open={loginModalOpen}
-        onSuccess={() => setLoginModalOpen(false)}
-        onCancel={() => setLoginModalOpen(false)}
-      />
+      <Button
+        icon={<CloudOutlined />}
+        loading={status === "checking"}
+        className="admin-resource-status"
+        aria-label={label}
+        onClick={() => setLoginOpen(true)}
+      >
+        {label}
+      </Button>
+      {loginOpen && (
+        <LoginModal
+          onCancel={() => setLoginOpen(false)}
+          onSuccess={() => setLoginOpen(false)}
+        />
+      )}
     </>
   );
-};
+}

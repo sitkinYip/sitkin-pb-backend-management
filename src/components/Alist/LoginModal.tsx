@@ -1,64 +1,80 @@
-import React, { useState } from "react";
-import { Modal, Form, Input, message, Typography } from "antd";
-import { alistService } from "@/services/alist";
+import { useRef, useState } from "react";
+import { Alert, Form, Input, Modal, Typography } from "antd";
+import { AlistError, alistSession } from "../../services/alist-session";
 
-interface LoginModalProps {
-  open: boolean;
+interface Props {
   onSuccess: () => void;
   onCancel: () => void;
 }
-
-export const LoginModal: React.FC<LoginModalProps> = ({
-  open,
-  onSuccess,
-  onCancel,
-}) => {
-  const [loading, setLoading] = useState(false);
+export function LoginModal({ onSuccess, onCancel }: Props) {
   const [form] = Form.useForm();
-
-  const handleOk = async () => {
+  const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  const [error, setError] = useState("");
+  const [needsOtp, setNeedsOtp] = useState(false);
+  async function submit(values: {
+    username: string;
+    password: string;
+    otp?: string;
+  }) {
+    if (submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    setError("");
     try {
-      const values = await form.validateFields();
-      setLoading(true);
-      await alistService.login(values.username, values.password);
-      message.success("登录成功");
+      await alistSession.login(values.username, values.password, values.otp);
       onSuccess();
-    } catch (error: unknown) {
-      // Form validation error will be caught here too, but we only want to show message for api error
-      const err = error as {
-        errorFields?: { name: (string | number)[]; errors: string[] }[];
-        message?: string;
-      };
-      if (err.errorFields) {
-        return;
-      }
-      message.error(err.message || "登录失败");
+    } catch (e) {
+      if (e instanceof AlistError && e.code === 402) {
+        setNeedsOtp(true);
+        setError("请输入认证器当前显示的六位动态验证码");
+      } else if (
+        e instanceof AlistError &&
+        (e.code === 400 || e.code === 401)
+      ) {
+        setError("资源库未接受登录，请检查 AList 用户名和密码");
+      } else setError(e instanceof Error ? e.message : "资源库登录失败");
     } finally {
-      setLoading(false);
+      submitting.current = false;
+      setBusy(false);
     }
-  };
-
+  }
   return (
     <Modal
-      title="连接资源库（Alist）"
-      open={open}
-      onOk={handleOk}
-      onCancel={onCancel}
-      confirmLoading={loading}
+      open
+      title="连接资源库（AList）"
       okText="连接"
       cancelText="取消"
+      onOk={() => form.submit()}
+      onCancel={onCancel}
+      confirmLoading={busy}
+      closable={!busy}
+      maskClosable={!busy}
+      keyboard={!busy}
+      cancelButtonProps={{ disabled: busy }}
     >
       <Typography.Paragraph type="secondary">
-        用于上传和管理图片、视频、音频。这里使用 Alist
-        账号，与答题后台管理员账号相互独立；仅粘贴已有链接不需要连接。
+        使用 AList 账号登录。已填写的媒体链接可以继续使用。
       </Typography.Paragraph>
-      <Form form={form} layout="vertical" onFinish={handleOk}>
+      <Form
+        form={form}
+        layout="vertical"
+        onFinish={submit}
+        clearOnDestroy
+        initialValues={{ username: alistSession.snapshot().username }}
+      >
         <Form.Item
           name="username"
           label="用户名"
-          rules={[{ required: true, message: "请输入用户名" }]}
+          rules={[
+            {
+              required: true,
+              whitespace: true,
+              message: "请输入 AList 用户名",
+            },
+          ]}
         >
-          <Input placeholder="输入 Alist 用户名" autoComplete="username" />
+          <Input autoComplete="username" autoFocus />
         </Form.Item>
         <Form.Item
           name="password"
@@ -66,11 +82,32 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           rules={[{ required: true, message: "请输入密码" }]}
         >
           <Input.Password
-            placeholder="输入 Alist 密码"
             autoComplete="current-password"
+            onPressEnter={() => form.submit()}
           />
         </Form.Item>
+        {needsOtp && (
+          <Form.Item
+            name="otp"
+            label="动态验证码"
+            rules={[
+              {
+                pattern: /^\d{6}$/,
+                required: true,
+                message: "请输入六位验证码",
+              },
+            ]}
+          >
+            <Input
+              autoComplete="one-time-code"
+              inputMode="numeric"
+              maxLength={6}
+              onPressEnter={() => form.submit()}
+            />
+          </Form.Item>
+        )}
+        {error && <Alert type="error" message={error} showIcon />}
       </Form>
     </Modal>
   );
-};
+}

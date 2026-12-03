@@ -6,6 +6,7 @@ const cluePolicy = require(`${__hooks}/lib/clues.js`);
 const questionSettings = require(`${__hooks}/lib/question-settings.js`);
 const extras = require(`${__hooks}/lib/extra-config.js`);
 const titles = require(`${__hooks}/lib/player-titles.js`);
+const invitations = require(`${__hooks}/lib/invitations.js`);
 function playerDto(app, row, titleRows) {
   return { ...game.me(app, row, titleRows), status: row.getString("status") };
 }
@@ -159,6 +160,28 @@ function catalog(e) {
         ),
       ),
   };
+}
+function handleInvitations(e, segments) {
+  e.response.header().set("Cache-Control", "private, no-store");
+  db.requireOperator(e.app, e);
+  const method = e.request.method;
+  const [id] = segments;
+  if (!segments.length && method === "GET") return invitations.list(e);
+  if (segments.length === 1 && id && method === "DELETE")
+    return invitations.remove(e, id);
+  if (
+    (!segments.length && method === "POST") ||
+    (segments.length === 1 && id && method === "PATCH")
+  ) {
+    let body;
+    try {
+      body = JSON.parse(JSON.stringify(e.requestInfo().body));
+    } catch {
+      r.fail("INVALID_INPUT", "邀请函请求正文格式无效");
+    }
+    return invitations.save(e, id, body);
+  }
+  r.fail("NOT_FOUND", "接口不存在", 404);
 }
 function createPlayer(e, body) {
   return db.command(e, "create-player", body, true, (app, actor) => {
@@ -1201,6 +1224,7 @@ function rewardAction(e, id, body) {
 }
 module.exports = {
   catalog,
+  handleInvitations,
   playerDto,
   questionDto,
   sessionDto,

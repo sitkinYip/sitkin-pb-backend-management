@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "verifier": "additive-empty-collections-v1",
+  "newMigrationFiles": ["1796290000_game_invitations.js"],
+  "newCollections": [
+    { "name": "game_invitations", "requirePrivate": true }
+  ],
+  "newSchemaObjects": [
+    { "type": "index", "name": "idx_game_invitations_code", "table": "game_invitations" },
+    { "type": "index", "name": "idx_game_invitations_player_updated", "table": "game_invitations" },
+    { "type": "index", "name": "sqlite_autoindex_game_invitations_1", "table": "game_invitations" },
+    { "type": "table", "name": "game_invitations", "table": "game_invitations" }
+  ],
+  "emptyTables": ["game_invitations"]
+}

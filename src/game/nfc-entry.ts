@@ -134,3 +134,180 @@ export function parseNfcEntryUrl(
     assignmentId: fields.get("assignmentId"),
   });
 }
+
+export const CUSTOM_INVITE_PATH = "/invite";
+export const CUSTOM_INVITE_THEMES = ["aurora", "letter", "frost"] as const;
+export type CustomInviteTheme = (typeof CUSTOM_INVITE_THEMES)[number];
+
+export interface CustomInviteConfig extends NfcEntry {
+  theme?: CustomInviteTheme;
+  to?: string;
+  title?: string;
+  note?: string;
+  meta?: string;
+  cta?: string;
+}
+
+export const CUSTOM_INVITE_TEXT_FIELDS = [
+  { name: "to", label: "受邀人称呼", limit: 32 },
+  { name: "title", label: "主标题", limit: 40 },
+  { name: "note", label: "专属寄语", limit: 160 },
+  { name: "meta", label: "时间 / 落款", limit: 48 },
+  { name: "cta", label: "按钮文案", limit: 18 },
+] as const;
+
+const displayKeys = new Set<string>([
+  "theme",
+  ...CUSTOM_INVITE_TEXT_FIELDS.map(({ name }) => name),
+]);
+const customInviteKeys = new Set<string>([
+  ...displayKeys,
+  ...fieldNames.filter((key) => key !== "v"),
+]);
+const bidiControls = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
+
+export function normalizeCustomInviteText(
+  { name, label, limit }: (typeof CUSTOM_INVITE_TEXT_FIELDS)[number],
+  value = "",
+  allowMultilineNote = true,
+): string {
+  if (typeof value !== "string") throw new Error(`${label}须为文本。`);
+  const multiline = name === "note" && allowMultilineNote;
+  const text = multiline ? value.replace(/\r\n?/g, "\n") : value;
+  if (
+    forbiddenCharacters.test(multiline ? text.replace(/\n/g, " ") : text) ||
+    bidiControls.test(text)
+  )
+    throw new Error(`${label}包含控制字符或无效 Unicode。`);
+  const trimmed = text.trim();
+  if (Array.from(trimmed).length > limit)
+    throw new Error(`${label}最多 ${limit} 个字符。`);
+  return trimmed;
+}
+
+function normalizeCustomInvite(
+  config: CustomInviteConfig,
+): Required<CustomInviteConfig> {
+  const { theme = "aurora" } = config;
+  if (!CUSTOM_INVITE_THEMES.includes(theme))
+    throw new Error("不支持此邀请函视觉风格。");
+  const entry = normalizeEntry(config);
+  const fields = {
+    theme, to: "", title: "", note: "", meta: "", cta: "", ...entry,
+  };
+  for (const field of CUSTOM_INVITE_TEXT_FIELDS) {
+    const text = normalizeCustomInviteText(field, config[field.name]);
+    // The invitation page suppresses any display field containing an embedded credential.
+    if (
+      (entry.account && text.toLowerCase().includes(entry.account)) ||
+      (entry.initialPassword && text.includes(entry.initialPassword))
+    )
+      throw new Error(`${field.label}不能包含写入链接的账号或临时密码。`);
+    fields[field.name] = text;
+  }
+  return fields;
+}
+
+export function buildCustomInviteUrl(
+  config: CustomInviteConfig,
+  trustedOrigin = DEFAULT_ORIGIN,
+): string {
+  const origin = httpsOrigin(trustedOrigin);
+  const query = Object.entries(normalizeCustomInvite(config))
+    .filter(([, value]) => value !== "")
+    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+    .join("&");
+  const uri = `${origin}${CUSTOM_INVITE_PATH}?${query}`;
+  checkLength(uri);
+  return uri;
+}
+
+export function parseCustomInviteUrl(
+  uri: string,
+  trustedOrigin = DEFAULT_ORIGIN,
+): Required<CustomInviteConfig> {
+  return normalizeCustomInvite(
+    Object.fromEntries(readInviteParameters(uri, trustedOrigin, customInviteKeys)),
+  );
+}
+
+export interface ShortInviteConfig {
+  code: string;
+  initialPassword?: string;
+}
+
+const shortInviteKeys = new Set(["id", "initialPassword"]);
+
+function normalizeShortInvite({ code, initialPassword = "" }: ShortInviteConfig) {
+  if (
+    typeof code !== "string" ||
+    code.length < 6 ||
+    code.length > 32 ||
+    /[^A-Za-z0-9_-]/.test(code)
+  )
+    throw new Error("邀请短码格式无效。");
+  if (initialPassword !== "") validateNfcPassword(initialPassword);
+  return { code, initialPassword };
+}
+
+export function buildShortInviteUrl(
+  config: ShortInviteConfig,
+  trustedOrigin = DEFAULT_ORIGIN,
+): string {
+  const origin = httpsOrigin(trustedOrigin);
+  const { code, initialPassword } = normalizeShortInvite(config);
+  const query = initialPassword
+    ? `id=${code}&initialPassword=${encodeURIComponent(initialPassword)}`
+    : `id=${code}`;
+  return `${origin}${CUSTOM_INVITE_PATH}?${query}`;
+}
+
+export function parseShortInviteUrl(
+  uri: string,
+  trustedOrigin = DEFAULT_ORIGIN,
+): Required<ShortInviteConfig> {
+  const fields = readInviteParameters(uri, trustedOrigin, shortInviteKeys);
+  return normalizeShortInvite({
+    code: fields.get("id") ?? "",
+    initialPassword: fields.get("initialPassword"),
+  });
+}
+
+function readInviteParameters(
+  uri: string,
+  trustedOrigin: string,
+  allowedKeys: ReadonlySet<string>,
+) {
+  if (typeof uri !== "string") throw new Error("邀请链接格式无效。");
+  checkLength(uri);
+  const match = /^(https:\/\/[^/?#]+)(\/[^?#]*)(?:\?([^#]+))?$/i.exec(uri);
+  if (
+    !match ||
+    /[\u0000-\u0020\u007f-\u009f\\]/.test(uri) ||
+    match[2] !== CUSTOM_INVITE_PATH ||
+    httpsOrigin(match[1]) !== httpsOrigin(trustedOrigin)
+  )
+    throw new Error("邀请函的域名、路径或格式无效。");
+
+  const fields = new Map<string, string>();
+  for (const pair of match[3]?.split("&") ?? []) {
+    const separator = pair.indexOf("=");
+    const key = pair.slice(0, separator);
+    if (
+      !allowedKeys.has(key) ||
+      fields.has(key) ||
+      separator < 1 ||
+      separator === pair.length - 1
+    )
+      throw new Error("邀请函参数缺失、重复或不受支持。");
+    const raw = pair.slice(separator + 1);
+    try {
+      // The web page reads display copy as form text and NFC fields as URI components.
+      const value = displayKeys.has(key) ? raw.replace(/\+/g, " ") : raw;
+      fields.set(key, decodeURIComponent(value));
+    } catch {
+      throw new Error("邀请函参数含有无效的百分号转义或 UTF-8。");
+    }
+  }
+  return fields;
+}

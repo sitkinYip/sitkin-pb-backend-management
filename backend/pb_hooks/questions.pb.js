@@ -1,4 +1,4 @@
-// Only this narrowly scoped, capability-based deletion accepts no login token.
+// Push revocation authenticates with its own capability.
 routerAdd(
   "POST",
   "/api/questions/v1/push/revoke",
@@ -19,29 +19,30 @@ routerAdd(
   $apis.bodyLimit(2048),
 );
 
+routerAdd("GET", "/api/questions/v1/invitations/{code}", (e) => {
+  const api = require(`${__hooks}/lib/api.js`);
+  return api.respond(e, () => api.publicInvitation(e));
+});
+
+routerAdd(
+  "DELETE",
+  "/api/questions/v1/admin/invitations/{id}",
+  (e) => {
+    const api = require(`${__hooks}/lib/api.js`);
+    return api.respond(e, () =>
+      api.handle(e, `admin/invitations/${e.request.pathValue("id")}`),
+    );
+  },
+  $apis.requireAuth("game_players", "game_admins"),
+);
+
 for (const method of ["GET", "POST", "PATCH", "PUT"]) {
   routerAdd(
     method,
     "/api/questions/v1/{path...}",
     (e) => {
-      try {
-        return e.json(200, require(`${__hooks}/lib/api.js`).handle(e));
-      } catch (error) {
-        if (error.businessCode)
-          return e.json(error.status || 400, {
-            error: { code: error.businessCode, message: error.message },
-          });
-        e.app
-          .logger()
-          .error(
-            "Questions request failed",
-            "errorType",
-            error.name || "Error",
-          );
-        return e.json(500, {
-          error: { code: "INTERNAL_ERROR", message: "操作失败，请稍后重试" },
-        });
-      }
+      const api = require(`${__hooks}/lib/api.js`);
+      return api.respond(e, () => api.handle(e));
     },
     $apis.requireAuth("game_players", "game_admins"),
     $apis.bodyLimit(2500000),

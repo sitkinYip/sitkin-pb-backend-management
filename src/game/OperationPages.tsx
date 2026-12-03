@@ -164,7 +164,8 @@ function Players({ catalog, refresh }: Props) {
               <Space wrap>
                 <Button
                   disabled={row.status !== "active"}
-                  title={row.status !== "active" ? "玩家已停用，无法制卡" : undefined}
+                  aria-haspopup="dialog"
+                  title={row.status === "active" ? "管理邀请函与生成制卡链接" : "玩家已停用，无法制卡"}
                   onClick={(event) => {
                     nfcTrigger.current = event.currentTarget;
                     setNfcPlayerId(row.id);

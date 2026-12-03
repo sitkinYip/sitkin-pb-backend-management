@@ -395,12 +395,16 @@ select {
   display: flex;
   justify-content: flex-end;
 }
+.admin-nfc-options,
 .admin-nfc-tasks {
   display: grid;
   gap: 8px;
+}
+.admin-nfc-tasks {
   max-height: min(36vh, 22rem);
   overflow-y: auto;
 }
+.admin-nfc-options .ant-radio-wrapper,
 .admin-nfc-tasks .ant-radio-wrapper {
   min-height: 44px;
   align-items: center;
@@ -408,8 +412,31 @@ select {
   padding: 4px;
   overflow-wrap: anywhere;
 }
+.admin-nfc-options small,
 .admin-nfc-tasks small {
   display: block;
+}
+.admin-nfc-invitations {
+  margin-block-end: 24px;
+}
+.admin-nfc-invitations .admin-section-heading {
+  flex-wrap: wrap;
+}
+.admin-nfc-invitation-items {
+  display: grid;
+  gap: 12px;
+  max-height: min(42vh, 24rem);
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+}
+.admin-nfc-invitation-items li {
+  display: grid;
+  gap: 6px;
+  padding-block: 8px 12px;
+  border-bottom: 1px solid var(--admin-line);
+  overflow-wrap: anywhere;
 }
 .admin-nfc-entry .ant-descriptions-item-content {
   overflow-wrap: anywhere;

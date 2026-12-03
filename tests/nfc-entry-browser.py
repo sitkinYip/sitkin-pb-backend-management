@@ -3,14 +3,15 @@
 import base64
 import json
 import os
+import re
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
 
 BASE = "http://127.0.0.1:4187"
-OUT = Path(os.environ.get("NFC_EVIDENCE_DIR", "artifacts/validation/nfc-entry-20261203"))
+OUT = Path(os.environ.get("NFC_EVIDENCE_DIR", "artifacts/validation/nfc-entry-short-invitations"))
 VIEWPORTS = [(1440, 900), (1024, 768), (768, 1024), (390, 844), (320, 568)]
 ACCOUNT = "demo_" + "n" * 27
 PASSWORD = "星" * 24
@@ -23,8 +24,8 @@ ADMIN = {"id": "demo-admin", "collectionName": "game_admins", "displayName": "�
 TOKEN = "demo." + base64.urlsafe_b64encode(b'{"exp":4102444800}').decode().strip("=") + ".demo"
 
 
-def check_layout(page, dialog):
-    dialog.get_by_role("button", name="生成链接").click(trial=True)
+def check_layout(page, dialog, action="生成链接"):
+    dialog.get_by_role("button", name=action, exact=True).click(trial=True)
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
     metrics = dialog.evaluate("""el => {
       const body = el.querySelector('.ant-drawer-body');
@@ -36,6 +37,32 @@ def check_layout(page, dialog):
     assert metrics["scroll"] <= metrics["width"] + 1, metrics
     assert metrics["left"] >= -1 and metrics["right"] <= w + 1, metrics
     assert metrics["top"] >= -1 and metrics["bottom"] <= h + 1, metrics
+
+
+def check_qr(page, dialog, uri):
+    png = dialog.locator(".ant-qrcode").screenshot()
+    decoded = page.evaluate("""async data => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + data;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width; canvas.height = image.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      return jsQR(pixels.data, pixels.width, pixels.height)?.data;
+    }""", base64.b64encode(png).decode())
+    if decoded != uri:
+        size = dialog.locator(".ant-qrcode").bounding_box()
+        raise AssertionError(f"QR screenshot failed to decode ({size['width']}×{size['height']}, {len(uri)} bytes)")
+
+
+def invitation(index):
+    return {"id": f"invite-{index}", "code": f"Code{index:06}", "status": "active",
+            "theme": "aurora", "recipient": "", "title": "虚拟短链邀请函" * 5,
+            "note": "", "meta": "", "cta": "", "player": PLAYER["id"],
+            "assignment": "", "playerAccount": ACCOUNT, "playerNickname": PLAYER["displayName"],
+            "sessionTitle": "", "createdBy": ADMIN["id"], "created": "", "updated": ""}
 
 
 def exercise(browser, width, height, theme):
@@ -52,6 +79,10 @@ def exercise(browser, width, height, theme):
     }})""")
     first = width == 1440 and theme == "light"
     mode = "loading" if first else "many"
+    old_backend = first
+    short_list_error = False
+    short_rows = [] if first else [invitation(index) for index in range(15)]
+    short_writes = []
     held, writes, errors = [], [], []
     request_count = 0
 
@@ -62,6 +93,32 @@ def exercise(browser, width, height, theme):
         if not req.url.startswith(BASE + "/"):
             return route.abort()
         path = urlsplit(req.url).path
+        if path.startswith("/api/questions/v1/admin/invitations"):
+            if old_backend:
+                return route.fulfill(status=404, json={})
+            if req.method == "GET":
+                assert parse_qs(urlsplit(req.url).query) == {"player": [PLAYER["id"]]}
+                if short_list_error:
+                    return route.fulfill(status=503, json={})
+                return route.fulfill(json={"invitations": short_rows})
+            body = req.post_data_json
+            assert set(body) <= {"theme", "recipient", "to", "title", "note", "meta", "cta",
+                                 "status", "player", "assignment"}
+            assert PASSWORD not in req.post_data
+            short_writes.append((req.method, body))
+            if req.method == "POST":
+                row = {**invitation(99), **body}
+                if "to" in body:
+                    row["recipient"] = body["to"]
+                short_rows.insert(0, row)
+                return route.fulfill(json=row)
+            if req.method == "PATCH":
+                row = next(row for row in short_rows if path.endswith("/" + row["id"]))
+                row.update(body)
+                if "to" in body:
+                    row["recipient"] = body["to"]
+                return route.fulfill(json=row)
+            raise AssertionError(f"Unexpected invitations method {req.method}")
         if req.method != "GET":
             writes.append((req.method, path))
             return route.abort()
@@ -89,7 +146,7 @@ def exercise(browser, width, height, theme):
     page = context.new_page()
     page.set_default_timeout(10000)
     page.on("pageerror", lambda error: errors.append(error.name))
-    page.goto(BASE + "/players", wait_until="networkidle")
+    page.goto(BASE + "/players", wait_until="networkidle", timeout=60000)
     trigger = page.get_by_role("button", name="生成 NFC 内容")
     expect(trigger).to_have_count(1)
     trigger.focus()
@@ -99,6 +156,7 @@ def exercise(browser, width, height, theme):
     link = dialog.get_by_label("邀请链接", exact=True)
     include_account = dialog.get_by_role("checkbox", name="写入玩家账号")
     no_target = dialog.get_by_role("radio", name="不指定场次（仅打开应用 / 大厅）")
+    targets = dialog.get_by_role("radiogroup", name="目标派发任务（可选）").get_by_role("radio")
     expect(include_account).to_be_checked()
     expect(no_target).to_be_checked()
     if first:
@@ -127,10 +185,10 @@ def exercise(browser, width, height, theme):
         expect(dialog.locator('input[type="password"]')).to_have_value("")
         mode = "one"
         dialog.get_by_role("button", name="重试加载任务").click()
-        expect(dialog.get_by_role("radio")).to_have_count(2)
+        expect(targets).to_have_count(2)
         mode = "many"
         dialog.get_by_role("button", name="刷新任务").click()
-    expect(dialog.get_by_role("radio")).to_have_count(16)
+    expect(targets).to_have_count(16)
     assert not dialog.locator('input[value="foreign"]').count()
     expect(dialog.locator('input[value="demo-1"]')).to_be_disabled()
     expect(dialog.locator('input[value="demo-2"]')).to_be_disabled()
@@ -162,40 +220,128 @@ def exercise(browser, width, height, theme):
     dialog.get_by_role("button", name="复制链接").click()
     assert page.evaluate("window.testCopy") == uri
     page.add_script_tag(path="node_modules/jsqr/dist/jsQR.js")
-    png = dialog.locator(".ant-qrcode").screenshot()
-    decoded = page.evaluate("""async data => {
-      const image = new Image();
-      image.src = 'data:image/png;base64,' + data;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width; canvas.height = image.height;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(image, 0, 0);
-      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      return jsQR(pixels.data, pixels.width, pixels.height)?.data;
-    }""", base64.b64encode(png).decode())
-    assert decoded == uri, "QR screenshot did not decode to the copied URI"
+    check_qr(page, dialog, uri)
     check_layout(page, dialog)
     page.screenshot(path=OUT / f"{width}x{height}-{theme}.png")
+    direct_requests = request_count - before_generation
+    assert direct_requests == 0
+
+    dialog.get_by_role("radio", name="定制邀请函网页").check()
+    expect(link).to_have_count(0)
+    offline = dialog.locator('input[value="offline"]')
+    short = dialog.locator('input[value="short"]')
+    expect(short).to_be_checked()
+    if first:
+        dialog.get_by_role("button", name="切换到纯参数离线链接").click()
+    else:
+        expect(dialog.get_by_text("Code000000", exact=True)).to_be_visible()
+        offline.check()
+    expect(offline).to_be_checked()
+    before_offline = request_count
+    dialog.get_by_role("button", name="填入玩家昵称").click()
+    to = dialog.get_by_label("受邀人称呼（可选）", exact=True)
+    expect(to).to_have_value(PLAYER["displayName"])
+    expect(dialog.get_by_text("受邀人称呼最多 32 个字符。")).to_be_visible()
+    to.fill("观星人 🌟")
+    note = "第一行 A+B\n" + "邀" * 150
+    dialog.get_by_label("专属寄语（可选）", exact=True).fill(note)
+    for style in ["星穹极光", "星笺信封", "晨雾冰晶"]:
+        dialog.get_by_role("radio", name=style, exact=False).check()
+        if first and style == "星笺信封":
+            page.screenshot(path=OUT / "custom-fields.png")
+        generate.click()
+        expect(dialog.get_by_text("链接类型：定制邀请函 · " + style)).to_be_visible()
+        expect(dialog.get_by_role("link")).to_have_count(0)
+    custom_uri = link.input_value()
+    assert urlsplit(custom_uri).path == "/invite"
+    assert parse_qs(urlsplit(custom_uri).query) == {
+        "theme": ["frost"], "to": ["观星人 🌟"], "note": [note], "account": [ACCOUNT],
+        "initialPassword": [PASSWORD], "assignmentId": [ASSIGNMENT],
+    }
+    expect(dialog.get_by_text("链接较长", exact=False)).to_be_visible()
+    dialog.get_by_role("button", name="复制链接").click()
+    assert page.evaluate("window.testCopy") == custom_uri
+    check_qr(page, dialog, custom_uri)
+    field.fill("")
+    expect(link).to_have_count(0)
+    generate.click()
+    preview = dialog.get_by_role("link", name="新标签打开预览")
+    expect(preview).to_have_attribute("href", link.input_value())
+    expect(preview).to_have_attribute("rel", "noreferrer")
+    expect(preview).to_have_attribute("target", "_blank")
+    check_layout(page, dialog)
+    page.screenshot(path=OUT / f"custom-{width}-{theme}.png")
     if width == 1024:
         page.evaluate("document.documentElement.style.zoom = '200%'")
         check_layout(page, dialog)
         page.screenshot(path=OUT / f"zoom-200-{theme}.png")
         page.evaluate("document.documentElement.style.zoom = ''")
-    generation_requests = request_count - before_generation
-    assert generation_requests == 0
+    offline_requests = request_count - before_offline
+    assert offline_requests == 0 and not short_writes
+
+    old_backend = False
+    short_list_error = first
+    short.check()
+    if first:
+        expect(dialog.get_by_text("邀请函列表加载失败，请重试。")).to_be_visible()
+        short_list_error = False
+        dialog.get_by_role("button", name="重试加载邀请函").click()
+        expect(dialog.get_by_text("此玩家还没有短链邀请函", exact=False)).to_be_visible()
+    else:
+        expect(dialog.get_by_text("Code000000", exact=True)).to_be_visible()
+    dialog.get_by_label("主标题（可选）", exact=True).fill("短链验收邀请")
+    dialog.get_by_label("专属寄语（可选）", exact=True).fill("欢迎观星")
+    field.fill(PASSWORD)
+    save = dialog.get_by_role("button", name="保存并生成链接", exact=True)
+    check_layout(page, dialog, "保存并生成链接")
+    save.click()
+    expect(link).to_be_visible()
+    secret_short_uri = link.input_value()
+    assert parse_qs(urlsplit(secret_short_uri).query) == {"id": ["Code000099"], "initialPassword": [PASSWORD]}
+    assert short_writes[0][0] == "POST"
+    expect(dialog.get_by_role("link", name="新标签打开预览")).to_have_count(0)
+    check_qr(page, dialog, secret_short_uri)
+    field.fill("")
+    dialog.get_by_role("button", name="选用生成", exact=True).first.click()
+    plain_short_uri = "https://starward.sitkin.cn/invite?id=Code000099"
+    expect(link).to_have_value(plain_short_uri)
+    expect(preview).to_have_attribute("href", plain_short_uri)
+    expect(preview).to_have_attribute("rel", "noreferrer")
+    check_qr(page, dialog, plain_short_uri)
+    page.screenshot(path=OUT / f"short-{width}x{height}-{theme}.png")
+    dialog.get_by_role("button", name=re.compile(r"^编\s*辑$")).first.click()
+    dialog.get_by_label("主标题（可选）", exact=True).fill("更新短链标题")
+    save.click()
+    expect(link).to_have_value(plain_short_uri)
+    expect(dialog.get_by_text("更新短链标题", exact=True)).to_be_visible()
+    assert [method for method, _ in short_writes] == ["POST", "PATCH"]
+    if first:
+        created = dialog.get_by_role("listitem").filter(has_text="Code000099")
+        created.get_by_role("button", name=re.compile(r"^停\s*用$")).click()
+        expect(created.get_by_text("已停用", exact=True)).to_be_visible()
+        expect(created.get_by_role("button", name="选用生成")).to_be_disabled()
+        expect(link).to_have_count(0)
+        created.get_by_role("button", name=re.compile(r"^启\s*用$")).click()
+        expect(created.get_by_text("已启用", exact=True)).to_be_visible()
+        assert [body["status"] for _, body in short_writes[2:]] == ["disabled", "active"]
     assert page.url == BASE + "/players"
-    assert page.evaluate("""([password, uri]) => [localStorage, sessionStorage].every(s =>
-      Object.values(s).every(v => !v.includes(password) && !v.includes(uri)))""", [PASSWORD, uri])
+    assert page.evaluate("""values => [localStorage, sessionStorage].every(s =>
+      Object.values(s).every(v => values.every(value => !v.includes(value))))""", [PASSWORD, uri, custom_uri, secret_short_uri])
+    close = dialog.locator(".ant-drawer-footer").get_by_role("button", name=re.compile(r"^关\s*闭$"))
+    expect(close).to_be_enabled()
+    close.focus()
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0)
     expect(trigger).to_be_focused()
     trigger.press("Enter")
     expect(include_account).to_be_checked()
     expect(no_target).to_be_checked()
+    expect(dialog.get_by_role("radio", name="直达应用")).to_be_checked()
     expect(page.locator('input[type="password"]:visible')).to_have_value("")
     expect(page.locator(".ant-qrcode")).to_have_count(0)
     if first:
+        dialog.get_by_role("radio", name="定制邀请函网页").check()
+        offline.check()
         radio.check()
         dialog.locator('input[type="password"]').fill(PASSWORD)
         generate.click()
@@ -208,9 +354,10 @@ def exercise(browser, width, height, theme):
         peer.close()
     assert not writes and not errors
     context.close()
-    print(f"PASS {width}x{height} {theme}, {len(uri.encode())} bytes, QR decoded, 0 NFC requests", flush=True)
-    return {"viewport": [width, height], "theme": theme, "uriBytes": len(uri.encode()),
-            "qrMatched": True, "requestsDuringGenerationAndCopy": generation_requests}
+    print(f"PASS {width}x{height} {theme}, direct/offline/short QR decoded, 0 direct/offline generation requests", flush=True)
+    return {"viewport": [width, height], "theme": theme, "uriBytes": len(uri.encode()), "customUriBytes": len(custom_uri.encode()),
+            "shortUriBytes": len(plain_short_uri.encode()), "qrMatched": True,
+            "requestsDuringDirectAndOfflineGenerationAndCopy": direct_requests + offline_requests}
 
 
 if __name__ == "__main__":

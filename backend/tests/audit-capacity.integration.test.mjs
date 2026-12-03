@@ -213,6 +213,7 @@ test(
                 "game_push_journey_deliveries",
                 "game_progress_watches",
                 "game_progress_deliveries",
+                "game_invitations",
               ].includes(row.name),
           ),
           expected,
@@ -236,6 +237,7 @@ test(
           "game_push_journey_deliveries",
           "game_progress_watches",
           "game_progress_deliveries",
+          "game_invitations",
         ]) {
           const collection = afterSchema.find((row) => row.name === name);
           assert(collection);

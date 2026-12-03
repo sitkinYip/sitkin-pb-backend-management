@@ -18,6 +18,7 @@
 | `pb_hooks/lib/api.js`      | `/api/questions/v1` 路由及输入边界                            |
 | `pb_hooks/lib/gameplay.js` | 入场、判题、顺序、经验、奖励、线索                            |
 | `pb_hooks/lib/admin.js`    | 内容版本、下发、现场干预与核销                                |
+| `pb_hooks/lib/invitations.js` | 短链邀请函读写、公开字段投影和关联状态检查                  |
 | `pb_hooks/lib/db.js`       | 事务、幂等命令、权限与审计                                    |
 | `pb_hooks/lib/rules.js`    | 纯规则；Unicode 标准化与 JSVM 兼容                            |
 | `contracts/game.ts`        | 两个前端共用的协议源文件                                      |
@@ -34,6 +35,12 @@
 `GET /api/questions/v1/mailbox/archive` 按 `category=star_letters` 或 `category=session_clues` 返回当前玩家一页摘要。默认 24 条，`limit` 范围为 1–50。下一页传回完整的 `nextCursor`，为空时到达末页。游标绑定玩家和分类，失效时从第一页重新读取。
 
 星海信笺使用原有场次内剧情接口阅读正文。`GET /api/questions/v1/mailbox/session-clues/{assignmentId}` 重新校验授权，返回该场次当前可读的组合线索。两类归档使用现有授权记录，查询只读。
+
+### 短链邀请函
+
+`1796290000_game_invitations.js` 新增一个初始为空的私有集合。公开 `GET /api/questions/v1/invitations/{code}` 只读且使用 `Cache-Control: no-store`。业务管理员通过 `/api/questions/v1/admin/invitations` 管理邀请函，写操作与审计一起提交。可选关系和文案缺省时沿用原值，PATCH 传 `""` 清空，`null` 无效。管理端选择临时密码时只在本地把它附到制卡 URL。
+
+发布前须同时确认迁移、hooks 和网页消费者。API 字段、启用条件和旧版行为见 [NFC 邀请协议](../docs/nfc-entry-protocol.md#短链邀请函网页-inviteidcode)。
 
 ## 可选：隔离后端测试（Docker）
 

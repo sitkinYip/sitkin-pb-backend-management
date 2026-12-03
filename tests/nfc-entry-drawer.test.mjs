@@ -5,7 +5,7 @@ import { inspect } from "node:util";
 import { Window } from "happy-dom";
 import jsQR from "jsqr";
 import { createServer } from "vite";
-import { parseNfcEntryUrl } from "../src/game/nfc-entry.ts";
+import { parseCustomInviteUrl, parseNfcEntryUrl, parseShortInviteUrl } from "../src/game/nfc-entry.ts";
 
 const api = "http://127.0.0.1:9183";
 const window = new Window({
@@ -37,7 +37,24 @@ const tasks = [task("A_1"), task("A_2"), task("B_1", "bravo")];
 const secret = " Nfc+&=%#2026_Test? ";
 const rasters = new WeakMap();
 let vite, act, h, StrictMode, createRoot, ConfigProvider, OperationPage, pb;
-let root, calls, readAssignments, copies;
+let root, calls, readAssignments, copies, invitations, readInvitations, writeInvitation;
+const invitationApi = api + "/api/questions/v1/admin/invitations";
+const invitation = (overrides = {}) => ({
+  id: "invite_alpha",
+  code: "NFc-Alpha1",
+  player: "alpha",
+  playerAccount: "demo_alpha",
+  theme: "aurora",
+  title: "",
+  recipient: "",
+  note: "",
+  meta: "",
+  cta: "",
+  status: "active",
+  assignment: "",
+  sessionTitle: "",
+  ...overrides,
+});
 
 // Happy DOM has no native 2D backend. Rasterize the actual QRCode fillRect calls
 // at four pixels per module, then let an independent decoder read the image.
@@ -134,8 +151,24 @@ beforeEach(async (t) => {
   calls = [];
   copies = [];
   readAssignments = () => response({ items: tasks });
+  invitations = [];
+  readInvitations = (player) => response({
+    invitations: invitations.filter((row) => row.player === player),
+  });
+  writeInvitation = (values, path) => {
+    const previous = invitations.find((row) => invitationApi + "/" + row.id === path);
+    const saved = invitation({ ...previous, ...values });
+    invitations = [saved, ...invitations.filter((row) => row.id !== saved.id)];
+    return response(saved);
+  };
   t.mock.method(globalThis, "fetch", async (url, init) => {
     calls.push([url, init.method, init.body]);
+    if (url.startsWith(invitationApi + "?player=") && init.method === "GET")
+      return readInvitations(new URL(url).searchParams.get("player"));
+    if (
+      (url === invitationApi && init.method === "POST") ||
+      (url.startsWith(invitationApi + "/") && init.method === "PATCH")
+    ) return writeInvitation(JSON.parse(init.body), url);
     if (init.method !== "GET") throw new Error("unexpected write");
     if (url === api + "/api/questions/v1/admin/catalog")
       return response({ players, ranks: [] });
@@ -165,7 +198,9 @@ const button = (label) =>
 const drawer = () => document.querySelector(".admin-editor");
 const includeAccount = () => document.getElementById("nfc-entry_includeAccount");
 const password = () => document.getElementById("nfc-entry_initialPassword");
+const inviteField = (name) => document.getElementById("nfc-entry_" + name);
 const link = () => document.getElementById("nfc-entry-link");
+const preview = () => drawer()?.querySelector("a[href]");
 const radio = (value) =>
   [...document.querySelectorAll('input[type="radio"]')].find(
     (r) => r.value === value,
@@ -183,15 +218,15 @@ function playerButton(id) {
 async function fill(value, input = password()) {
   await act(async () => {
     Object.getOwnPropertyDescriptor(
-      window.HTMLInputElement.prototype,
+      Object.getPrototypeOf(input),
       "value",
     ).set.call(input, value);
     input.dispatchEvent(new window.Event("input", { bubbles: true }));
   });
 }
-async function expectPasswordError(message) {
+async function expectFieldError(name, message) {
   const feedback = () =>
-    document.getElementById("nfc-entry_initialPassword_help")?.textContent ??
+    document.getElementById("nfc-entry_" + name + "_help")?.textContent ??
     "";
   const deadline = Date.now() + 1000;
   // Ant Design debounces inline feedback separately from the field value.
@@ -205,12 +240,18 @@ async function generate(id, value = secret) {
   await click(button("生成链接"));
   assert.ok(link());
 }
+async function openOffline() {
+  await click(radio("custom"));
+  await click(radio("offline"));
+}
 function checkDefaults() {
+  assert.ok(radio("direct").checked);
+  assert.equal(inviteField("to"), null);
   assert.ok(includeAccount().checked);
   assert.equal(password().value, "");
   assert.equal(password().type, "password");
   assert.equal(password().disabled, false);
-  assert.equal(document.querySelector('input[type="radio"]'), radio(""));
+  assert.equal(document.querySelector('input[name="nfc-target"]'), radio(""));
   assert.ok(radio("").checked);
   assert.equal(link(), null);
   assert.equal(document.querySelector(".ant-qrcode"), null);
@@ -225,12 +266,18 @@ function checkCard(fields, summary) {
     ...fields,
   });
   const result = drawer().querySelector(".admin-nfc-result");
+  assert.match(result.textContent, /链接类型：直达应用/);
+  assert.equal(preview(), null);
   assert.equal(result.querySelector("strong").textContent, "包含：" + summary);
   assert.match(
     result.textContent,
     new RegExp(`占 ${Buffer.byteLength(uri)} 个 UTF-8 字节`),
   );
-  const { pixels, size } = rasters.get(result.querySelector("canvas"));
+  checkQr(uri);
+}
+
+function checkQr(uri) {
+  const { pixels, size } = rasters.get(drawer().querySelector("canvas"));
   assert.equal(jsQR(pixels, size, size)?.data, uri);
 }
 
@@ -454,11 +501,11 @@ test("P08 withdrawn, offline, unpublished and expired unfinished assignments sho
   await click(radio("future"));
   await fill("Short");
   await click(button("生成链接"));
-  await expectPasswordError(/10～71/);
+  await expectFieldError("initialPassword", /10～71/);
   assert.equal(link(), null);
   await fill("Demo\u0085Password2026");
   await click(button("生成链接"));
-  await expectPasswordError(/控制字符/);
+  await expectFieldError("initialPassword", /控制字符/);
   assert.equal(link(), null);
   await click(includeAccount());
   await click(button("生成链接"));
@@ -496,7 +543,7 @@ test("P06/P08 pasting a line break clears the old preview instead of silently ch
   assert.ok(paste.defaultPrevented);
   assert.equal(password().value, "");
   assert.equal(link(), null);
-  await expectPasswordError(/不能包含换行符/);
+  await expectFieldError("initialPassword", /不能包含换行符/);
 });
 
 test("P09 a late 401 for the previous administrator cannot close the next administrator's drawer", async () => {
@@ -519,4 +566,316 @@ test("P09 a late 401 for the previous administrator cannot close the next admini
   assert.ok(radio("B_1"));
   assert.equal(radio("A_1"), undefined);
   assert.equal(password().value, "");
+});
+
+test("custom themes, nickname, multiline copy and passwordless previews follow the generated link", async () => {
+  await click(playerButton("alpha"));
+  checkDefaults();
+  await openOffline();
+  assert.ok(radio("aurora").checked);
+  assert.match(drawer().textContent, /自适应日\/夜模式/);
+  await click(radio("A_1"));
+  await fill("  旧称呼  ", inviteField("to"));
+  await fill(" 致 A+B ", inviteField("title"));
+  await fill(" 第一天\n星空下 %26 ", inviteField("note"));
+  await fill("2026.12.24 · 20:00", inviteField("meta"));
+  await fill("开启邀请", inviteField("cta"));
+  await click(button("生成链接"));
+  assert.equal(parseCustomInviteUrl(link().value).to, "旧称呼");
+  await click(button("填入玩家昵称"));
+  assert.equal(inviteField("to").value, players[0].displayName);
+  assert.equal(link(), null);
+  assert.equal(preview(), null);
+  assert.equal(drawer().querySelector("canvas"), null);
+  for (const [theme, label] of [["aurora", "星穹极光"], ["letter", "星笺信封"], ["frost", "晨雾冰晶"]]) {
+    await click(radio(theme));
+    assert.equal(link(), null);
+    await click(button("生成链接"));
+    const uri = link().value;
+    assert.deepEqual(parseCustomInviteUrl(uri), {
+      theme, to: players[0].displayName, title: "致 A+B", note: "第一天\n星空下 %26",
+      meta: "2026.12.24 · 20:00", cta: "开启邀请", account: "demo_alpha", initialPassword: "", assignmentId: "A_1",
+    });
+    const result = drawer().querySelector(".admin-nfc-result").textContent;
+    assert.ok(result.includes("定制邀请函 · " + label));
+    assert.ok(result.includes("包含：视觉风格、受邀人称呼、主标题、专属寄语、时间 / 落款、按钮文案、玩家账号、目标场次（不含密码）"));
+    assert.ok(result.includes(`占 ${Buffer.byteLength(uri)} 个 UTF-8 字节`));
+    assert.equal(preview().textContent, "新标签打开预览");
+    assert.equal(preview().getAttribute("href"), uri);
+    assert.equal(preview().target, "_blank");
+    assert.ok(preview().relList.contains("noreferrer"));
+    checkQr(uri);
+  }
+});
+
+test("protected custom invitations only expose copy and local QR, with zero generation requests or storage writes", async (t) => {
+  await click(playerButton("alpha"));
+  const location = window.location.href;
+  const storage = t.mock.method(window.Storage.prototype, "setItem");
+  const open = t.mock.method(window, "open", () => {});
+  await openOffline();
+  const callsBeforeGeneration = calls.length;
+  await click(button("填入玩家昵称"));
+  await generate("A_2");
+  const uri = link().value;
+  const decoded = parseCustomInviteUrl(uri);
+  assert.equal(decoded.initialPassword, secret);
+  assert.equal(decoded.assignmentId, "A_2");
+  assert.equal(preview(), null);
+  assert.ok(!drawer().textContent.includes("新标签打开预览"));
+  assert.equal(copies.length, 0);
+  await click(button("复制链接"));
+  assert.deepEqual(copies, [uri]);
+  checkQr(uri);
+  assert.equal(calls.length, callsBeforeGeneration);
+  await click(radio("direct"));
+  assert.equal(link(), null);
+  assert.equal(inviteField("to"), null);
+  await click(button("生成链接"));
+  checkCard({ account: "demo_alpha", assignmentId: "A_2", initialPassword: secret }, "玩家账号、临时密码、目标场次");
+  await openOffline();
+  await click(includeAccount());
+  assert.equal(password().value, "");
+  assert.ok(password().disabled);
+  await click(button("生成链接"));
+  assert.equal(link().value, "https://starward.sitkin.top/invite?theme=aurora&assignmentId=A_2");
+  assert.equal(preview().href, link().value);
+  await click(radio(""));
+  await click(button("生成链接"));
+  assert.equal(link().value, "https://starward.sitkin.top/invite?theme=aurora");
+  assert.equal(window.location.href, location);
+  assert.equal(open.mock.callCount(), 0);
+  assert.equal(storage.mock.callCount(), 0);
+  assert.deepEqual(calls, [
+    [api + "/api/questions/v1/admin/catalog", "GET", undefined],
+    [api + "/api/questions/v1/admin/assignments", "GET", undefined],
+    [invitationApi + "?player=alpha", "GET", undefined],
+    [invitationApi + "?player=alpha", "GET", undefined],
+  ]);
+});
+
+test("capacity advice starts above 480 UTF-8 bytes, and validation removes stale links and QR", async () => {
+  await click(playerButton("alpha"));
+  await openOffline();
+  await click(includeAccount());
+  const note = "星".repeat(47) + "A".repeat(4);
+  await fill(note, inviteField("note"));
+  await click(button("生成链接"));
+  assert.equal(Buffer.byteLength(link().value), 480);
+  assert.ok(!drawer().textContent.includes("NTAG216"));
+  await fill(note + "A", inviteField("note"));
+  assert.equal(preview(), null);
+  await click(button("生成链接"));
+  assert.equal(Buffer.byteLength(link().value), 481);
+  assert.match(drawer().textContent, /二维码或微信分享.*NTAG216/);
+  assert.ok(drawer().querySelector('.ant-qrcode svg[aria-label="邀请链接二维码"]'));
+  await fill("🌟".repeat(33), inviteField("to"));
+  await click(button("生成链接"));
+  await expectFieldError("to", /32/);
+  assert.equal(link(), null);
+  await fill("🌟".repeat(32), inviteField("to"));
+  await fill("第一行\n\u007f", inviteField("note"));
+  await click(button("生成链接"));
+  await expectFieldError("note", /控制字符/);
+  assert.equal(drawer().querySelector(".ant-qrcode"), null);
+  await fill("🌟".repeat(160), inviteField("note"));
+  await click(button("生成链接"));
+  assert.match(drawer().textContent, /超过 2048/);
+  assert.equal(preview(), null);
+});
+
+test("close, player switch, logout and unmount discard every custom field, password and QR", async () => {
+  async function enterInvitation(taskId) {
+    checkDefaults();
+    await openOffline();
+    assert.ok(radio("aurora").checked);
+    for (const name of ["to", "title", "note", "meta", "cta"]) {
+      assert.equal(inviteField(name).value, "");
+      await fill("上位玩家的" + name, inviteField(name));
+    }
+    await click(radio("frost"));
+    await generate(taskId);
+    assert.ok(drawer().querySelector("canvas"));
+    assert.equal(preview(), null);
+  }
+  await click(playerButton("alpha"));
+  await enterInvitation("A_1");
+  await click(button("关闭"));
+  assert.equal(drawer(), null);
+  await click(playerButton("alpha"));
+  await enterInvitation("A_2");
+  await click(playerButton("bravo"));
+  await enterInvitation("B_1");
+  await act(() => pb.authStore.clear());
+  assert.equal(drawer(), null);
+  await act(() => pb.authStore.save("next-token", { id: "next-admin", collectionName: "game_admins" }));
+  await click(playerButton("alpha"));
+  await enterInvitation("A_1");
+  await act(() => root.unmount());
+  assert.equal(drawer(), null);
+  await mount({ strict: true });
+  await click(playerButton("bravo"));
+  checkDefaults();
+  await openOffline();
+  await click(button("生成链接"));
+  assert.equal(link().value, "https://starward.sitkin.top/invite?theme=aurora&account=demo_bravo");
+});
+
+const writes = () => calls
+  .filter(([, method]) => method !== "GET")
+  .map(([url, method, body]) => [url, method, JSON.parse(body)]);
+
+test("short invitation creates a card by default and keeps a temporary password local", async (t) => {
+  const storage = t.mock.method(window.Storage.prototype, "setItem");
+  await click(playerButton("alpha"));
+  await click(radio("custom"));
+  assert.ok(radio("short").checked);
+  assert.match(drawer().textContent, /此玩家还没有短链邀请函/);
+  await click(radio("frost"));
+  await click(radio("A_1"));
+  await fill("  小星  ", inviteField("to"));
+  await fill("上行\n下行", inviteField("note"));
+  await click(button("保存并生成链接"));
+  await expectFieldError("note", /控制字符/);
+  assert.deepEqual(writes(), []);
+  await fill("专属寄语", inviteField("note"));
+  await fill(secret);
+  await fill("临时密码" + secret, inviteField("title"));
+  await click(button("保存并生成链接"));
+  assert.match(drawer().textContent, /不能包含临时密码/);
+  assert.deepEqual(writes(), []);
+  await fill("本地制卡", inviteField("title"));
+  await click(button("保存并生成链接"));
+  const uri = link().value;
+  assert.deepEqual(parseShortInviteUrl(uri), { code: "NFc-Alpha1", initialPassword: secret });
+  assert.match(drawer().textContent, /邀请函已保存/);
+  assert.match(drawer().textContent, /短链邀请函 · 晨雾冰晶/);
+  assert.match(drawer().textContent, new RegExp(`占 ${Buffer.byteLength(uri)} 个 UTF-8 字节`));
+  assert.equal(preview(), null);
+  assert.equal(storage.mock.callCount(), 0);
+  assert.deepEqual(writes(), [[invitationApi, "POST", {
+    theme: "frost", recipient: "小星", title: "本地制卡", note: "专属寄语",
+    meta: "", cta: "", player: "alpha", assignment: "A_1",
+  }]]);
+  checkQr(uri);
+  const card = drawer().querySelector(".admin-nfc-invitation-items li");
+  assert.match(card.textContent, /NFc-Alpha1.*已启用.*本地制卡.*晨雾冰晶/s);
+});
+
+test("existing short cards can be selected, edited, stopped and restored without changing their code", async () => {
+  invitations = [
+    invitation({ theme: "letter", title: "旧标题", assignment: "A_2", sessionTitle: "虚拟节庆" }),
+    invitation({ id: "other", player: "bravo", code: "NFc-Bravo1" }),
+  ];
+  await click(playerButton("alpha"));
+  await click(radio("custom"));
+  assert.doesNotMatch(drawer().textContent, /NFc-Bravo1/);
+  await click(button("选用生成"));
+  assert.equal(inviteField("title"), null);
+  const uri = "https://starward.sitkin.top/invite?id=NFc-Alpha1";
+  assert.equal(link().value, uri);
+  assert.equal(preview().href, uri);
+  assert.equal(preview().target, "_blank");
+  assert.ok(preview().relList.contains("noreferrer"));
+  assert.deepEqual(writes(), []);
+  await fill(secret);
+  assert.equal(link(), null);
+  await click(button("生成链接"));
+  assert.equal(parseShortInviteUrl(link().value).initialPassword, secret);
+  assert.equal(preview(), null);
+  await fill("");
+  await click(button("编辑"));
+  assert.equal(inviteField("title").value, "旧标题");
+  assert.ok(radio("A_2").checked);
+  await fill("新标题", inviteField("title"));
+  await click(button("保存并生成链接"));
+  assert.equal(link().value, uri);
+  assert.equal(writes()[0][0], invitationApi + "/invite_alpha");
+  assert.equal(writes()[0][1], "PATCH");
+  assert.equal(writes()[0][2].title, "新标题");
+  assert.ok(!Object.hasOwn(writes()[0][2], "assignment"));
+  const cardButton = (label) =>
+    [...drawer().querySelectorAll(".admin-nfc-invitation-items button")].find(
+      (b) => b.textContent.replace(/\s/g, "") === label,
+    );
+  await click(cardButton("停用"));
+  assert.equal(link(), null);
+  assert.ok(cardButton("选用生成").disabled);
+  assert.ok(button("保存邀请函"));
+  assert.match(drawer().textContent, /邀请函已停用/);
+  await click(cardButton("启用"));
+  assert.ok(!cardButton("选用生成").disabled);
+  await click(cardButton("选用生成"));
+  assert.equal(link().value, uri);
+  assert.deepEqual(writes().slice(1).map(([, method, body]) => [method, body]), [
+    ["PATCH", { status: "disabled" }], ["PATCH", { status: "active" }],
+  ]);
+  await click(button("新建邀请函"));
+  assert.equal(link(), null);
+  assert.equal(inviteField("title").value, "");
+  assert.ok(radio("aurora").checked);
+  assert.ok(radio("").checked);
+});
+
+test("an older backend's 404 offers a one-click offline fallback without writes", async () => {
+  readInvitations = () => response({}, 404);
+  await click(playerButton("alpha"));
+  await click(radio("custom"));
+  assert.match(drawer().textContent, /当前后端尚未支持短链邀请函/);
+  assert.ok(button("保存并生成链接").disabled);
+  await fill("草稿", inviteField("title"));
+  await click(button("切换到纯参数离线链接"));
+  assert.ok(radio("offline").checked);
+  assert.equal(inviteField("title").value, "草稿");
+  await fill("第一行\n第二行", inviteField("note"));
+  await click(button("生成链接"));
+  assert.equal(parseCustomInviteUrl(link().value).note, "第一行\n第二行");
+  assert.deepEqual(writes(), []);
+});
+
+test("an invitation conflict preserves the draft and close requires an explicit discard", async () => {
+  invitations = [invitation({ title: "已保存的标题" })];
+  writeInvitation = () => response({ error: { message: "conflict" } }, 409);
+  await click(playerButton("alpha"));
+  await click(radio("custom"));
+  await click(button("编辑"));
+  await fill("本地修改", inviteField("title"));
+  await click(button("保存并生成链接"));
+  assert.equal(link(), null);
+  assert.match(drawer().textContent, /当前表单已保留/);
+  await click(button("刷新邀请函"));
+  assert.equal(inviteField("title").value, "本地修改");
+  await click(radio("offline"));
+  assert.ok(radio("short").checked);
+  await click(button("继续编辑"));
+  assert.equal(inviteField("title").value, "本地修改");
+  await click(button("关闭"));
+  await click(button("继续编辑"));
+  assert.equal(inviteField("title").value, "本地修改");
+  await click(button("关闭"));
+  await click(button("放弃修改"));
+  assert.equal(drawer(), null);
+});
+
+test("a delayed short-link save locks the drawer and drops its result after an administrator change", async () => {
+  const pending = Promise.withResolvers();
+  writeInvitation = () => pending.promise;
+  await click(playerButton("alpha"));
+  await click(radio("custom"));
+  await fill(secret);
+  await click(button("保存并生成链接"));
+  assert.ok(button("关闭").disabled);
+  assert.ok(radio("offline").disabled);
+  await act(() => pb.authStore.save("new-token", { id: "other-admin", collectionName: "game_admins" }));
+  assert.equal(drawer(), null);
+  await click(playerButton("bravo"));
+  await click(radio("custom"));
+  await act(async () => pending.resolve(response(invitation())));
+  assert.match(drawer().textContent, /demo_bravo/);
+  assert.equal(password().value, "");
+  assert.equal(link(), null);
+  assert.deepEqual(writes(), [[invitationApi, "POST", {
+    theme: "aurora", recipient: "", title: "", note: "", meta: "", cta: "",
+    player: "alpha", assignment: "",
+  }]]);
 });

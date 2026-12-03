@@ -11,6 +11,7 @@ const subscriptions = require(`${__hooks}/lib/push-subscriptions.js`);
 const journeySubscription = require(`${__hooks}/lib/push-journey-subscription.js`);
 const progressWatches = require(`${__hooks}/lib/progress-watches.js`);
 const mailboxArchive = require(`${__hooks}/lib/mailbox-archive.js`);
+const invitations = require(`${__hooks}/lib/invitations.js`);
 function readBody(e) {
   return JSON.parse(JSON.stringify(e.requestInfo().body || {}));
 }
@@ -335,6 +336,8 @@ function handle(e, explicitPath) {
   const path = explicitPath || e.request.pathValue("path").replace(/\/$/, "");
   const parts = path.split("/"),
     method = e.request.method;
+  if (parts[0] === "admin" && parts[1] === "invitations")
+    return admin.handleInvitations(e, parts.slice(2));
   const body = method === "GET" ? {} : readBody(e);
   if (path === "me" && method === "GET")
     return game.me(e.app, db.actor(e.app, e, false, true));
@@ -625,4 +628,23 @@ function handle(e, explicitPath) {
   }
   r.fail("NOT_FOUND", "接口不存在", 404);
 }
-module.exports = { handle };
+function publicInvitation(e) {
+  return invitations.publicView(e, e.request.pathValue("code"));
+}
+function respond(e, run) {
+  try {
+    return e.json(200, run());
+  } catch (error) {
+    if (error.businessCode)
+      return e.json(error.status || 400, {
+        error: { code: error.businessCode, message: error.message },
+      });
+    e.app
+      .logger()
+      .error("Questions request failed", "errorType", error.name || "Error");
+    return e.json(500, {
+      error: { code: "INTERNAL_ERROR", message: "操作失败，请稍后重试" },
+    });
+  }
+}
+module.exports = { handle, publicInvitation, respond };

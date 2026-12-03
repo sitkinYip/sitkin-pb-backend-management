@@ -313,6 +313,54 @@ export interface AdminAssignmentSummary extends GameAssignmentSummary {
 export interface AdminAssignment extends GameAssignment {
   sessionStatus: "draft" | "published" | "archived";
 }
+export type InvitationTheme = "aurora" | "letter" | "frost";
+export type InvitationStatus = "active" | "disabled";
+export interface PublicInvitationView {
+  code: string;
+  theme: InvitationTheme;
+  to: string;
+  title: string;
+  note: string;
+  meta: string;
+  cta: string;
+  account: string;
+  assignmentId: string;
+}
+export interface AdminInvitationInput {
+  theme: InvitationTheme;
+  status?: InvitationStatus;
+  recipient?: string;
+  to?: string;
+  title?: string;
+  note?: string;
+  meta?: string;
+  cta?: string;
+  player?: string;
+  assignment?: string;
+}
+export type AdminInvitationPatchInput = Partial<AdminInvitationInput>;
+export interface AdminInvitationItem {
+  id: string;
+  code: string;
+  status: InvitationStatus;
+  theme: InvitationTheme;
+  recipient: string;
+  title: string;
+  note: string;
+  meta: string;
+  cta: string;
+  player: string;
+  assignment: string;
+  playerAccount: string;
+  playerNickname: string;
+  sessionTitle: string;
+  createdBy: string;
+  created: string;
+  updated: string;
+}
+export interface AdminInvitationList {
+  invitations: AdminInvitationItem[];
+}
 export interface AdminSessionLevel {
   id?: string;
   question: string;

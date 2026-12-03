@@ -17,6 +17,8 @@ export async function createTestServer({
   env = {},
   testHooks = "",
   pushSmokeSecretFile,
+  seedAdmin = true,
+  beforeFirstServe,
 } = {}) {
   const containerImage = process.env.PB_DOCKER_IMAGE;
   if (pushSmokeSecretFile && (!containerImage || !path.isAbsolute(pushSmokeSecretFile) ||
@@ -96,20 +98,24 @@ export async function createTestServer({
       : execFileSync(binary, args, { stdio: "pipe" });
   try {
     invoke(["migrate", "up", ...runtimeArgs]);
-    invoke([
-      "superuser",
-      "upsert",
-      "test@example.test",
-      password,
-      ...runtimeArgs,
-    ]);
+    if (seedAdmin)
+      invoke([
+        "superuser",
+        "upsert",
+        "test@example.test",
+        password,
+        ...runtimeArgs,
+      ]);
+    await beforeFirstServe?.(dataDir);
   } catch (error) {
     await rm(directory, { recursive: true, force: true });
     throw new Error(
       `Cannot prepare isolated database: ${error.stderr?.toString() || error.stdout?.toString() || error.message}`,
     );
   }
-  const port = await new Promise((resolve, reject) => {
+  // Unseeded Docker checks leave the installer reachable only within its container.
+  const privateBoot = Boolean(containerImage) && !seedAdmin;
+  const port = privateBoot ? null : await new Promise((resolve, reject) => {
     const server = net.createServer();
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
@@ -140,8 +146,7 @@ export async function createTestServer({
             "--rm",
             "--name",
             containerName,
-            "-p",
-            `127.0.0.1:${port}:8090`,
+            ...(privateBoot ? ["--network=none"] : ["-p", `127.0.0.1:${port}:8090`]),
             ...Object.entries(isolatedEnv).flatMap(([name, value]) => ["-e", `${name}=${value}`]),
             ...mountArgs,
             ...(pushSmokeSecretFile ? [
@@ -163,6 +168,12 @@ export async function createTestServer({
   let child;
   const startProcess = () => {
     child = spawnServer();
+    // A pristine PocketBase can print a short-lived installer token at startup.
+    if (!seedAdmin) {
+      child.stdout.resume();
+      child.stderr.resume();
+      return;
+    }
     child.stdout.on("data", (data) => {
       logs = (logs + data).slice(-10000);
     });
@@ -171,7 +182,7 @@ export async function createTestServer({
     });
   };
   startProcess();
-  const base = `http://127.0.0.1:${port}`;
+  const base = port ? `http://127.0.0.1:${port}` : null;
   const stopProcess = async () => {
     if (child.exitCode === null) {
       const exited = new Promise((resolve) => child.once("exit", resolve));
@@ -193,6 +204,11 @@ export async function createTestServer({
       if (child.exitCode !== null)
         throw new Error(`PocketBase exited early: ${logs}`);
       try {
+        if (privateBoot) {
+          execFileSync("docker", ["exec", containerName, "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/api/health"], { stdio: "pipe" });
+          ready = true;
+          break;
+        }
         if ((await fetch(`${base}/api/health`)).ok) {
           ready = true;
           break;
@@ -229,6 +245,7 @@ export async function createTestServer({
   try {
     await waitReady();
     async function request(route, options = {}) {
+      if (!base) throw new Error("This isolated boot check has no published API address");
       const response = await fetch(base + route, {
         method: options.method || "GET",
         headers: {
@@ -244,6 +261,21 @@ export async function createTestServer({
       const data = await response.json();
       return { status: response.status, data };
     }
+    const server = {
+      base,
+      request,
+      stop,
+      upgradeMigrations,
+      restart: async () => {
+        await stopProcess();
+        startProcess();
+        await waitReady();
+      },
+      dataDirectory: () => dataDir,
+      logs: () => logs,
+      directory,
+    };
+    if (!seedAdmin) return server;
     const auth = await request(
       "/api/collections/_superusers/auth-with-password",
       { method: "POST", body: { identity: "test@example.test", password } },
@@ -276,20 +308,9 @@ export async function createTestServer({
     if (admin.status !== 200)
       throw new Error("Cannot authenticate test administrator");
     return {
-      base,
-      request,
-      stop,
-      upgradeMigrations,
-      restart: async () => {
-        await stopProcess();
-        startProcess();
-        await waitReady();
-      },
-      dataDirectory: () => dataDir,
+      ...server,
       superToken: auth.data.token,
       adminToken: admin.data.token,
-      logs: () => logs,
-      directory,
       adminAccount: "test_admin",
       adminPassword,
     };

@@ -62,6 +62,7 @@ export function sessionPreviewDraft(
       question:
         q && draft.kind === "question" ? { ...draft.value, id: qid } : null,
       lastAnswer: "",
+      ...(arr(l.penaltyPolicy).length ? { hasPenalty: true } : {}),
     };
   });
   const clues: GameClue[] = [];

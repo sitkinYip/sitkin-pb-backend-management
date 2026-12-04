@@ -1,4 +1,5 @@
 import type { EditorPreviewDraft } from "../contracts";
+import { minigamePreviewConfig } from "../minigame-form";
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" ? (value as Record<string, unknown>) : {};
 const text = (value: unknown) => (typeof value === "string" ? value : "");
@@ -94,13 +95,14 @@ export function previewDraft(
         buttonText: text(v.buttonText),
       },
     };
+  const questionKind = v.kind === "minigame" || v.kind === "choice" ? v.kind : "text";
   return {
     kind,
     value: {
       id: "editor-question",
-      kind: v.kind === "choice" ? "choice" : "text",
+      kind: questionKind,
       title: text(v.title),
-      placeholder: text(v.placeholder),
+      placeholder: questionKind === "minigame" ? "" : text(v.placeholder),
       content: items(v.content).map((item) => {
         const b = record(item);
         return {
@@ -113,7 +115,7 @@ export function previewDraft(
           ),
         };
       }),
-      options: items(v.options).map((item) => {
+      options: questionKind === "minigame" ? [] : items(v.options).map((item) => {
         const o = record(item);
         return {
           key: text(o.key),
@@ -122,6 +124,7 @@ export function previewDraft(
           videoUrl: text(o.videoUrl),
         };
       }),
+      ...(questionKind === "minigame" ? { minigame: minigamePreviewConfig(v.minigame) } : {}),
     },
   };
 }

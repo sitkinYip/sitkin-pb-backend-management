@@ -1084,3 +1084,149 @@ select {
   .admin-live-columns[data-tab="编辑"] .admin-live-preview,
   .admin-live-columns[data-tab="预览"] .admin-live-fields { display: none; }
 }
+
+.admin-minigame-config {
+  min-width: 0;
+  container-type: inline-size;
+  margin-block-end: 24px;
+}
+.admin-minigame-config > .ant-alert {
+  margin-block: 12px;
+}
+.admin-minigame-config .admin-minigame-entry-field,
+.admin-minigame-config .admin-minigame-config-field {
+  margin-block-end: 10px;
+}
+.admin-minigame-entry-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-block-end: 22px;
+}
+.admin-minigame-config .ant-input-number,
+.admin-minigame-config .ant-input-number-group-wrapper {
+  width: 100%;
+}
+.admin-minigame-manifest {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.admin-minigame-manifest dt { color: var(--admin-muted); }
+.admin-minigame-manifest dd { margin: 0; }
+.admin-minigame-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.admin-minigame-toolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+}
+.admin-minigame-modal .ant-modal { top: 24px; }
+.admin-minigame-sandbox {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.admin-minigame-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 0.66fr);
+  align-items: start;
+  gap: 16px;
+}
+.admin-minigame-stage,
+.admin-minigame-observer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.admin-minigame-observer {
+  padding: 14px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  background: var(--admin-subtle);
+}
+.admin-minigame-observer h5.ant-typography { margin: 0; }
+.admin-minigame-status,
+.admin-minigame-capabilities,
+.admin-minigame-submission {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.admin-minigame-submission { flex-direction: column; }
+.admin-minigame-capabilities .ant-tag { margin: 0; white-space: normal; }
+.admin-minigame-log {
+  max-height: 360px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--admin-ink);
+  font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.admin-minigame-log li { padding: 8px 4px; }
+.admin-minigame-log li + li { border-top: 1px solid var(--admin-line); }
+.admin-minigame-viewport {
+  width: 100%;
+  min-width: 0;
+  min-height: clamp(280px, 58dvh, 620px);
+  overflow: hidden;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  background: var(--admin-canvas);
+}
+.admin-minigame-viewport iframe {
+  display: block;
+  width: 100%;
+  height: clamp(280px, 58dvh, 620px);
+  border: 0;
+  margin-inline: auto;
+  background: var(--admin-surface);
+}
+.admin-minigame-viewport[data-viewport="phone"] iframe { max-width: 390px; }
+.admin-minigame-viewport[data-game-theme="light"] iframe { color-scheme: light; }
+.admin-minigame-viewport[data-game-theme="dark"] iframe { color-scheme: dark; }
+.admin-minigame-overlay {
+  display: flex;
+  min-height: inherit;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  text-align: center;
+}
+@container (max-width: 565px) {
+  .admin-minigame-fields { grid-template-columns: minmax(0, 1fr); }
+}
+@media (width < 900px) {
+  .admin-minigame-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 575px) {
+  .admin-minigame-manifest { grid-template-columns: minmax(0, 1fr); }
+  .admin-minigame-toolbar .ant-btn,
+  .admin-minigame-toolbar label,
+  .admin-minigame-toolbar .ant-select { min-height: 44px; }
+  .admin-minigame-config .ant-input-number-input { font-size: 16px; }
+  .admin-minigame-modal .ant-modal { top: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-minigame-modal *,
+  .admin-minigame-modal .ant-modal-mask {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

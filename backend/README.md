@@ -42,6 +42,23 @@
 
 迁移和 hooks 已通过生产只读验收。正式签发前由 `starward_operations` 验证网页短码解析与应用交接，并取得首条生产写入授权。 [NFC 邀请协议](../docs/nfc-entry-protocol.md#短链邀请函网页-inviteidcode)
 
+### Starward H5 小游戏题目
+
+`1796380000_minigame_questions.js` 扩展题型和答题审计字段，新增私有配置表与票据表。管理端通过目录的 `capabilities.minigameQuestions` 判断迁移是否就绪。入口只接受 `https://games.sitkin.top/minigames/<slug>/<10 位小写十六进制哈希>/index.html`。
+
+玩家进入场次后，向 `POST /api/questions/v1/assignments/{id}/minigame/start` 提交 `sessionLevelId` 和 `requestId`。`mode: "play"` 返回可结算的一次性票据，`mode: "replay"` 用于已完成关卡的体验，票据为 `null`。答题接口沿用 `POST /api/questions/v1/assignments/{id}/answers`，小游戏结果放在 `minigame` 字段。失败且未锁定时返回下一张票据，冷却关卡从冷却结束时开始计算挑战耗时。使用相同请求标识重试会返回原结算回执。
+
+判题支持结果、分数线和机关答案三种模式。最短耗时由服务端按票据起算，客户端上报耗时用于审计。可见的小游戏关卡返回 `hasPenalty`，有小游戏提交后还会返回 `lastSubmissionMeta`。提交中的可选得分、耗时、统计缺省时，回读为 `null`，摘要缺省时为 `""`。服务端耗时和内部票据记录 ID 可通过管理端提交记录查看。
+
+| 运行组合 | 兼容行为 |
+| --- | --- |
+| 旧玩家端 + 新后端，功能休眠 | 普通题详情和判题响应沿用原协议 |
+| 旧玩家端 + 新后端，功能激活 | 旧端缺少小游戏开局和播放流程，激活前需先验收玩家端 |
+| 新玩家端 + 旧后端 | 目录和详情沿用原题型，接入时需容忍小游戏字段缺失 |
+| 旧管理端 + 新后端 | 普通题维护继续使用原流程，小游戏编辑由后续管理端接入 |
+| 新管理端 + 旧后端 | 用目录能力标记控制小游戏编辑入口 |
+| 新管理端 + 新后端 + 旧玩家端 | 发布与下发首个小游戏场次前须完成玩家端验收 |
+
 ## 可选：隔离后端测试（Docker）
 
 仅在需要验证后端逻辑、迁移或打包镜像时使用。执行本节才需要安装并启动 Docker；以下命令均在本目录执行。演示不会随任一前端的 `pnpm dev` 自动启动。

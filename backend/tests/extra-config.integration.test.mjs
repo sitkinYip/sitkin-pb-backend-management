@@ -651,6 +651,7 @@ test(
         assert.deepEqual(catalog.capabilities, {
           playerTitles: true,
           extraConfig: true,
+          minigameQuestions: true,
         });
         const beforeRestart = await me(a);
         await server.restart();

@@ -72,15 +72,19 @@ export async function createTestServer({
         "--dir=/test-data/pb_data",
         "--migrationsDir=/test-data/pb_migrations",
         "--hooksDir=/test-data/pb_hooks",
+        "--hooksWatch=false",
         "--automigrate=false",
       ]
-    : argumentsFor(dataDir).map((arg) =>
-        arg.startsWith("--hooksDir=")
-          ? `--hooksDir=${path.join(directory, "pb_hooks")}`
-          : arg.startsWith("--migrationsDir=")
-            ? `--migrationsDir=${migrationsDir}`
-            : arg,
-      );
+    : [
+        ...argumentsFor(dataDir).map((arg) =>
+          arg.startsWith("--hooksDir=")
+            ? `--hooksDir=${path.join(directory, "pb_hooks")}`
+            : arg.startsWith("--migrationsDir=")
+              ? `--migrationsDir=${migrationsDir}`
+              : arg,
+        ),
+        "--hooksWatch=false",
+      ];
   const invoke = (args) =>
     containerImage
       ? execFileSync(

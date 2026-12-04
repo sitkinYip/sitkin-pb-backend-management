@@ -382,8 +382,15 @@ function handle(e, explicitPath) {
       );
     if (parts[2] === "start" && parts.length === 3 && method === "POST")
       return game.start(e, parts[1], body);
-    if (parts[2] === "answers" && parts.length === 3 && method === "POST")
+    if (parts.length === 4 && parts[2] === "minigame" && parts[3] === "start" && method === "POST") {
+      e.response.header().set("Cache-Control", "private, no-store");
+      return game.startMinigame(e, parts[1], body);
+    }
+    if (parts[2] === "answers" && parts.length === 3 && method === "POST") {
+      if (body.minigame !== undefined)
+        e.response.header().set("Cache-Control", "private, no-store");
       return game.answer(e, parts[1], body, push.enqueueProgress);
+    }
     if (parts[2] === "narratives" && parts.length === 4 && method === "GET") {
       const row = game.assignment(e.app, parts[1], db.actor(e.app, e).id),
         view = game.detail(e.app, row);
@@ -551,9 +558,13 @@ function handle(e, explicitPath) {
             { id: parts[2] },
             "-created,-id",
           )
-          .map((s) =>
-            db.pick(s, ["sessionLevel", "answer", "result", "submittedAt"]),
-          ),
+          .map((s) => {
+            const meta = db.json(s, "meta");
+            return {
+              ...db.pick(s, ["sessionLevel", "answer", "result", "submittedAt"]),
+              ...(meta ? { meta } : {}),
+            };
+          }),
       };
     if (path === "admin/rewards" && method === "POST")
       return admin.saveReward(e, "", body);

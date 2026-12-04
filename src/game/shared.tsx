@@ -49,6 +49,7 @@ export function useAdminCommand(refresh: () => Promise<void>) {
     path: string,
     values: Record<string, unknown> = {},
     method = "POST",
+    onError?: (message: string) => void,
   ): Promise<T | null> => {
     const signature = JSON.stringify([path, method, values]);
     const requestId = pending.current.get(signature) || createRequestId();
@@ -65,11 +66,11 @@ export function useAdminCommand(refresh: () => Promise<void>) {
       message.success("操作成功");
       return result;
     } catch (error) {
-      message.error(
-        error instanceof Error
-          ? error.message
-          : "操作失败。连接中断时请重试原操作，不要反复新建。",
-      );
+      const detail = error instanceof Error
+        ? error.message
+        : "操作失败。连接中断时请重试原操作，不要反复新建。";
+      if (onError) onError(detail);
+      else message.error(detail);
       return null;
     } finally {
       setBusy(false);

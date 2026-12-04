@@ -2,7 +2,7 @@ import { SessionPreview } from "./preview/SessionPreview";
 import { LivePreview } from "./preview/LivePreview";
 import { AdminTable, EditorDrawer, Field, PageCard } from "./ui";
 import { createRequestId } from "./request-id";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
   Alert,
@@ -24,6 +24,10 @@ import {
 import { AlistMediaInput } from "../components/Alist/AlistMediaInput";
 import { TextSyntaxHelp } from "../components/TextSyntaxHelp";
 import { PresentationFields } from "./components/PresentationFields";
+import { MinigameConfigFields } from "./components/MinigameConfigFields";
+import { MinigameSandboxModal, type SandboxConfig } from "./components/MinigameSandboxModal";
+import { questionJudgeLabel, questionKindLabels } from "./display-labels";
+import { buildQuestionSavePayload, cleanAcceptedAnswers, minigameToFormFields } from "./minigame-form";
 import { LiveSessionSettingsDrawer } from "./LiveSessionSettingsDrawer";
 import { QuestionClueManager } from "./QuestionClueManager";
 import type {
@@ -116,6 +120,8 @@ function QuestionEditor({ catalog, refresh }: EditorProps) {
   const [grouping, setGrouping] = useState<AdminQuestion | null>(null);
   const [deleting, setDeleting] = useState<AdminQuestion | null>(null);
   const [clueQuestionId, setClueQuestionId] = useState("");
+  const [sandbox, setSandbox] = useState<SandboxConfig | null>(null);
+  const sandboxTrigger = useRef<HTMLElement | null>(null);
   const selected = catalog.questions.find((row) => row.id === id);
   const clueQuestion = catalog.questions.find(
     (row) => row.id === clueQuestionId,
@@ -125,12 +131,19 @@ function QuestionEditor({ catalog, refresh }: EditorProps) {
   const { run, busy } = useAdminCommand(refresh);
   const kind = Form.useWatch("kind", form);
   const fuzzyMatch = Form.useWatch("fuzzyMatch", form);
+  const judgeMode = Form.useWatch(["minigame", "judgeMode"], { form, preserve: true });
+  const minigameSupported = catalog.capabilities?.minigameQuestions === true;
+  const usesAnswer = kind !== "minigame" || judgeMode === "answer";
+  const allowsFuzzy = kind === "text" || (kind === "minigame" && judgeMode === "answer");
+  const canSave = !readOnly && (kind !== "minigame" || minigameSupported);
+  const [saveError, setSaveError] = useState("");
   const groups = questionGroups(catalog.questions);
   const edit = (row?: AdminQuestion) => {
     setId(row?.id || "");
+    setSaveError("");
     form.resetFields();
-    form.setFieldsValue(
-      row || {
+    form.setFieldsValue({
+      ...(row ?? {
         kind: "text",
         title: "",
         content: [{ text: "", hint: "", imageUrls: [] }],
@@ -138,8 +151,9 @@ function QuestionEditor({ catalog, refresh }: EditorProps) {
         acceptedAnswers: [],
         fuzzyMatch: false,
         groupName: QUESTION_DEFAULT_GROUP,
-      },
-    );
+      }),
+      minigame: minigameToFormFields(row?.minigame),
+    });
     setOpen(true);
   };
   return (
@@ -213,7 +227,7 @@ function QuestionEditor({ catalog, refresh }: EditorProps) {
           {
             title: "类型",
             dataIndex: "kind",
-            render: (value) => (value === "choice" ? "单选" : "填空"),
+            render: (value: AdminQuestion["kind"]) => questionKindLabels[value],
           },
           {
             title: "分组",
@@ -224,10 +238,7 @@ function QuestionEditor({ catalog, refresh }: EditorProps) {
           },
           {
             title: "判题",
-            render: (_, row: AdminQuestion) =>
-              row.kind === "text" && row.fuzzyMatch
-                ? "包含全部关键词"
-                : "精确匹配",
+            render: (_, row: AdminQuestion) => questionJudgeLabel(row),
           },
           { title: "版本", dataIndex: "revision" },
           {
@@ -328,7 +339,8 @@ function QuestionEditor({ catalog, refresh }: EditorProps) {
         width={1280}
         open={open}
         forceRender
-        onClose={() => setOpen(false)}
+        keyboard={!busy && !sandbox}
+        onClose={() => { if (!busy && !sandbox) setOpen(false); }}
         extra={
           readOnly ? (
             <Space wrap>
@@ -346,11 +358,8 @@ function QuestionEditor({ catalog, refresh }: EditorProps) {
                   管理通用线索
                 </Button>
               )}
-              <FormFooter
-                busy={busy}
-                form={form}
-                cancel={() => setOpen(false)}
-              />
+              {canSave ? <FormFooter busy={busy} form={form} cancel={() => { if (!busy) setOpen(false); }} />
+                : <Button onClick={() => setOpen(false)}>取消</Button>}
             </Space>
           )
         }
@@ -382,6 +391,7 @@ function QuestionEditor({ catalog, refresh }: EditorProps) {
             }
           />
         )}
+        {saveError && <Alert type="error" showIcon message={saveError} />}
         <LivePreview form={form} kind="question" active={open}>
         <Form
           name="question-editor"
@@ -389,16 +399,20 @@ function QuestionEditor({ catalog, refresh }: EditorProps) {
           form={form}
           layout="vertical"
           onFinish={async (values) => {
-            if (readOnly) return;
+            if (busy || !canSave || (values.kind === "minigame" && !minigameSupported)) return;
+            setSaveError("");
+            let payload;
+            try {
+              payload = buildQuestionSavePayload(values);
+            } catch (error) {
+              setSaveError(error instanceof Error ? error.message : "题目配置无效，请检查后重试。");
+              return;
+            }
             const result = await run(
               id ? `/admin/questions/${id}` : "/admin/questions",
-              {
-                ...values,
-                acceptedAnswers: (values.acceptedAnswers || [])
-                  .map((v: string) => v.trim())
-                  .filter(Boolean),
-              },
+              payload,
               id ? "PATCH" : "POST",
+              setSaveError,
             );
             if (result) setOpen(false);
           }}
@@ -426,27 +440,41 @@ function QuestionEditor({ catalog, refresh }: EditorProps) {
               placeholder="留空自动归为其他"
             />
           </Field>
-          <Field name="kind" label="题型" rules={fieldRule}>
+          <Field name="kind" label="题型" rules={fieldRule} extra={!minigameSupported && "当前后端尚未启用 H5 小游戏。"}>
             <Select
               options={[
-                { value: "text", label: "填空" },
-                { value: "choice", label: "单选" },
+                { value: "text", label: questionKindLabels.text },
+                { value: "choice", label: questionKindLabels.choice },
+                { value: "minigame", label: questionKindLabels.minigame, disabled: !minigameSupported },
               ]}
             />
           </Field>
-          {kind === "text" && (
+          {allowsFuzzy && (
             <Field
               name="fuzzyMatch"
               label="模糊答案匹配"
               valuePropName="checked"
-              preserve={false}
             >
               <Switch checkedChildren="关键词" unCheckedChildren="精确" />
             </Field>
           )}
-          <Field name="placeholder" label="输入占位提示">
-            <Input />
-          </Field>
+          {kind === "minigame" ? (
+            open && (
+              <MinigameConfigFields
+                form={form}
+                readOnly={readOnly}
+                backendSupported={minigameSupported}
+                onOpenSandbox={(config, trigger) => {
+                  sandboxTrigger.current = trigger;
+                  setSandbox(config);
+                }}
+              />
+            )
+          ) : (
+            <Field name="placeholder" label="输入占位提示">
+              <Input />
+            </Field>
+          )}
           <Form.List name="content">
             {(fields, { add, remove }) => (
               <>
@@ -546,22 +574,35 @@ function QuestionEditor({ catalog, refresh }: EditorProps) {
               )}
             </Form.List>
           )}
-          <Field
-            name="acceptedAnswers"
-            label={
-              kind === "choice"
-                ? "正确选项标识（每行一个）"
-                : fuzzyMatch
-                  ? "必须包含的关键词（每行一个）"
-                  : "可接受答案（每行一个）"
-            }
-            rules={fieldRule}
-            style={{ marginTop: 24 }}
-          >
-            <LinesInput rows={4} />
-          </Field>
+          {usesAnswer && (
+            <Field
+              name="acceptedAnswers"
+              label={
+                kind === "choice"
+                  ? "正确选项标识（每行一个）"
+                  : fuzzyMatch
+                    ? "必须包含的关键词（每行一个）"
+                    : "可接受答案（每行一个）"
+              }
+              rules={[{
+                required: true,
+                validator: (_, value) => cleanAcceptedAnswers(value).length
+                  ? Promise.resolve() : Promise.reject(new Error("请填写至少一条可接受答案。")),
+              }]}
+              style={{ marginTop: 24 }}
+            >
+              <LinesInput rows={4} />
+            </Field>
+          )}
         </Form>
         </LivePreview>
+        {sandbox && (
+          <MinigameSandboxModal config={sandbox} onClose={() => {
+            setSandbox(null);
+            sandboxTrigger.current?.focus({ preventScroll: true });
+            sandboxTrigger.current = null;
+          }} />
+        )}
       </EditorDrawer>
       <Modal
         title={`调整题目分组 · ${grouping?.title || ""}`}
@@ -1087,7 +1128,7 @@ function SessionEditor({ catalog, refresh }: EditorProps) {
                               ) => (
                                 <>
                                   <Typography.Text>
-                                    单选答错后的递进惩罚；用完后沿用最后一项。
+                                    单选或 H5 小游戏失败后的递进惩罚；用完后沿用最后一项。小游戏未配置惩罚时可在游戏内自由重试。
                                   </Typography.Text>
                                   {penalties.map((p) => (
                                     <div

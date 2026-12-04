@@ -4,6 +4,7 @@ const cluePolicy = require(`${__hooks}/lib/clues.js`);
 const questionSettings = require(`${__hooks}/lib/question-settings.js`);
 const extras = require(`${__hooks}/lib/extra-config.js`);
 const titles = require(`${__hooks}/lib/player-titles.js`);
+const minigames = require(`${__hooks}/lib/minigames.js`);
 function stats(app, playerId) {
   const record = db.maybe(app, "game_player_stats", "player={:id}", {
     id: playerId,
@@ -267,6 +268,15 @@ function detail(app, row, privileged = false) {
               p.getString("lastSubmission"),
             )
           : null;
+      const question = db.pick(
+        q, ["kind", "title", "placeholder"], ["content", "options"],
+      );
+      const isMinigame = question.kind === "minigame";
+      const meta = isMinigame && last ? db.json(last, "meta") : null;
+      if (isMinigame)
+        question.minigame = privileged
+          ? minigames.adminConfig(app, q.id)
+          : minigames.publicConfig(app, q.id);
       return {
         ...base,
         ...extras.publicResult(
@@ -277,12 +287,12 @@ function detail(app, row, privileged = false) {
             `assignment_level:${row.id}:${step.id}`,
           ]),
         ),
-        question: db.pick(
-          q,
-          ["kind", "title", "placeholder"],
-          ["content", "options"],
-        ),
+        question,
         lastAnswer: last ? last.getString("answer") : "",
+        ...(isMinigame
+          ? { hasPenalty: db.json(step, "penaltyPolicy", []).length > 0 }
+          : {}),
+        ...(meta ? { lastSubmissionMeta: minigames.publicMeta(meta) } : {}),
       };
     }),
     serverTime: db.now(),
@@ -472,8 +482,99 @@ function complete(app, row, step, p, submission, actor) {
     effects: activatedSessionClues.concat(activatedCommonClues),
   };
 }
+function requireEntered(row, nowMs) {
+  availability(row, nowMs);
+  if (!row.getString("startedAt"))
+    r.fail("NOT_STARTED", "请先进入场次", 409);
+}
+function requirePlayable(app, row, steps, stepId, p, nowMs) {
+  const first = steps.find(
+    (level) => !progressFor(app, row, level.id).getString("completedAt"),
+  );
+  if (!first || first.id !== stepId)
+    r.fail("PREVIOUS_LEVEL_REQUIRED", "请先完成前一关", 409);
+  if (p.getBool("locked"))
+    r.fail("LOCKED", "本关已锁定，请联系工作人员", 409);
+  if (Date.parse(p.getString("cooldownUntil")) > nowMs)
+    r.fail("COOLDOWN", "请等待冷却结束", 409);
+}
+function startMinigame(e, id, body) {
+  const stepId = r.text(body.sessionLevelId, "关卡", 30);
+  return db.command(
+    e,
+    `minigame-start:${id}`,
+    body,
+    false,
+    (app, player) => {
+      const row = assignment(app, id, player.id);
+      const steps = levels(app, row);
+      const step = steps.find((level) => level.id === stepId);
+      if (!step) r.fail("NOT_FOUND", "关卡不存在", 404);
+      const q = db.get(app, "game_questions", step.getString("question"));
+      if (q.getString("kind") !== "minigame")
+        r.fail("INVALID_INPUT", "该关卡不是小游戏");
+      const cfg = minigames.adminConfig(app, q.id);
+      const p = progressFor(app, row, stepId);
+      if (p.getString("completedAt")) {
+        if (!cfg.allowReplay)
+          r.fail("ALREADY_COMPLETED", "该关卡已完成，不支持再次体验", 409);
+        const serverTime = db.now();
+        return {
+          mode: "replay", attemptToken: null, startedAt: serverTime, expiresAt: null, serverTime,
+        };
+      }
+      const nowMs = Date.now();
+      requirePlayable(app, row, steps, stepId, p, nowMs);
+      const scope = {
+        playerId: player.id, assignmentId: row.id, sessionLevelId: stepId, questionId: q.id,
+      };
+      minigames.requireStartCapacity(app, scope, nowMs);
+      const attempt = minigames.issueAttempt(app, scope);
+      return {
+        mode: "play",
+        attemptToken: attempt.getString("token"),
+        startedAt: new Date(Date.parse(attempt.getString("startedAt"))).toISOString(),
+        expiresAt: new Date(Date.parse(attempt.getString("expiresAt"))).toISOString(),
+        serverTime: db.now(),
+      };
+    },
+    (app, player) => {
+      const row = assignment(app, id, player.id);
+      onlineSession(app, row);
+      requireEntered(row, Date.now());
+    },
+  );
+}
+function judgeAnswer(app, q, answer) {
+  const kind = q.getString("kind");
+  if (
+    kind === "choice" &&
+    !db.json(q, "options", []).some((option) => option.key === answer)
+  )
+    r.fail("INVALID_INPUT", "请选择有效选项");
+  const key = db.maybe(app, "game_answer_keys", "question={:id}", { id: q.id });
+  const settings = questionSettings.read(app, q.id);
+  return {
+    answer,
+    isCorrect: r.correct(kind, answer, db.json(key, "acceptedAnswers", []), settings.answerMatchMode),
+    rulesRevision:
+      key.getString("normalizationVersion") +
+      (settings.answerMatchMode === questionSettings.CONTAINS_ALL ? ":contains-all-v1" : ""),
+  };
+}
+function applyWrongPenalty(p, policy) {
+  const count = p.getInt("wrongCount") + 1;
+  p.set("wrongCount", count);
+  const penalty = policy[Math.min(count - 1, policy.length - 1)];
+  if (penalty && penalty.type === "lock") p.set("locked", true);
+  else if (penalty)
+    p.set("cooldownUntil", new Date(Date.now() + penalty.seconds * 1000).toISOString());
+}
 function answer(e, id, body, onJudged) {
-  const answer = r.text(body.answer, "回答", 4000);
+  const hasMinigameInput = body.minigame !== undefined;
+  const answer = hasMinigameInput && body.answer === undefined
+    ? ""
+    : r.text(body.answer, "回答", 4000, !hasMinigameInput);
   const stepId = r.text(body.sessionLevelId, "关卡", 30);
   const result = db.command(
     e,
@@ -482,93 +583,83 @@ function answer(e, id, body, onJudged) {
     false,
     (app, player) => {
       const row = assignment(app, id, player.id);
-      availability(row, Date.now());
-      if (!row.getString("startedAt"))
-        r.fail("NOT_STARTED", "请先进入场次", 409);
-      const step = levels(app, row).find((level) => level.id === stepId);
+      const nowMs = Date.now();
+      requireEntered(row, nowMs);
+      const steps = levels(app, row);
+      const step = steps.find((level) => level.id === stepId);
       if (!step) r.fail("NOT_FOUND", "关卡不存在", 404);
       const p = progressFor(app, row, stepId);
-      if (p.getString("completedAt"))
+      const q = db.get(app, "game_questions", step.getString("question"));
+      const kind = q.getString("kind");
+      const isMinigame = kind === "minigame";
+      const completed = p.getString("completedAt");
+      if (!isMinigame && !answer)
+        r.fail("INVALID_INPUT", "回答格式不正确");
+      if (!completed) {
+        requirePlayable(app, row, steps, stepId, p, nowMs);
+        const recent = db.all(
+          app,
+          "game_answer_submissions",
+          "assignment={:a} && submittedAt>{:since}",
+          { a: row.id, since: new Date(nowMs - 60000).toISOString().replace("T", " ") },
+        );
+        if (recent.length >= 30)
+          r.fail("RATE_LIMITED", "提交过于频繁，请稍后再试", 429);
+      }
+      let scope, minigameJudgment;
+      if (isMinigame) {
+        const cfg = minigames.adminConfig(app, q.id);
+        const sub = minigames.normalizeSubmission(body.minigame, cfg.judgeMode);
+        scope = {
+          playerId: player.id, assignmentId: row.id, sessionLevelId: stepId, questionId: q.id,
+        };
+        // 已完成关卡也校验票据，新请求重用已消耗票据时返回失效。
+        const attempt = minigames.validateAttempt(app, sub.attemptToken, { ...scope, nowMs });
+        if (!completed) minigameJudgment = minigames.judge(app, cfg, attempt, sub, answer, nowMs);
+      }
+      if (completed)
         return {
           result: "already_completed",
           xpDelta: 0,
           rewardIds: [],
           effects: [],
         };
-      const first = levels(app, row).find(
-        (level) => !progressFor(app, row, level.id).getString("completedAt"),
-      );
-      if (!first || first.id !== stepId)
-        r.fail("PREVIOUS_LEVEL_REQUIRED", "请先完成前一关", 409);
-      if (p.getBool("locked"))
-        r.fail("LOCKED", "本关已锁定，请联系工作人员", 409);
-      if (
-        p.getString("cooldownUntil") &&
-        Date.parse(p.getString("cooldownUntil")) > Date.now()
-      )
-        r.fail("COOLDOWN", "请等待冷却结束", 409);
-      const recent = db.all(
-        app,
-        "game_answer_submissions",
-        "assignment={:a} && submittedAt>{:since}",
-        { a: row.id, since: new Date(Date.now() - 60000).toISOString() },
-      );
-      if (recent.length >= 30)
-        r.fail("RATE_LIMITED", "提交过于频繁，请稍后再试", 429);
-      const q = db.get(app, "game_questions", step.getString("question"));
-      if (
-        q.getString("kind") === "choice" &&
-        !db.json(q, "options", []).some((option) => option.key === answer)
-      )
-        r.fail("INVALID_INPUT", "请选择有效选项");
-      const key = db.maybe(app, "game_answer_keys", "question={:id}", {
-        id: q.id,
-      });
-      const settings = questionSettings.read(app, q.id);
-      const isCorrect = r.correct(
-        q.getString("kind"),
-        answer,
-        db.json(key, "acceptedAnswers", []),
-        settings.answerMatchMode,
-      );
+      const judged = minigameJudgment || judgeAnswer(app, q, answer);
+      const { isCorrect, meta, rulesRevision } = judged;
       const submission = db.create(app, "game_answer_submissions", {
         assignment: row.id,
         sessionLevel: step.id,
         requestId: body.requestId,
-        answer,
+        answer: judged.answer,
         result: isCorrect ? "correct" : "incorrect",
         submittedAt: db.now(),
-        rulesRevision:
-          key.getString("normalizationVersion") +
-          (settings.answerMatchMode === questionSettings.CONTAINS_ALL
-            ? ":contains-all-v1"
-            : ""),
+        rulesRevision,
+        ...(meta ? { meta } : {}),
       });
       if (isCorrect) {
         const completion = complete(app, row, step, p, submission);
         onJudged(app, row, submission, row.getString("status") === "completed");
-        return { result: "correct", ...completion };
+        return {
+          result: "correct",
+          ...completion,
+          ...(isMinigame ? { nextAttemptToken: null } : {}),
+        };
       }
       p.set("lastSubmission", submission.id);
-      if (q.getString("kind") === "choice") {
-        const count = p.getInt("wrongCount") + 1;
-        p.set("wrongCount", count);
+      if (kind === "choice" || isMinigame) {
         const policy = db.json(step, "penaltyPolicy", []);
-        const penalty = policy[Math.min(count - 1, policy.length - 1)];
-        if (penalty && penalty.type === "lock") p.set("locked", true);
-        else if (penalty)
-          p.set(
-            "cooldownUntil",
-            new Date(Date.now() + penalty.seconds * 1000).toISOString(),
-          );
+        if (kind === "choice" || policy.length) applyWrongPenalty(p, policy);
       }
       app.save(p);
+      const nextAttemptToken = isMinigame ? minigames.rotateAttempt(app, scope, p) : null;
       onJudged(app, row, submission, false);
       return {
         result: "incorrect",
         xpDelta: 0,
         rewardIds: [],
         effects: [],
+        ...(isMinigame ? { nextAttemptToken } : {}),
+        ...(meta && meta.rejectedReason ? { rejectedReason: meta.rejectedReason } : {}),
       };
     },
     (app, player) => onlineSession(app, assignment(app, id, player.id)),
@@ -619,6 +710,7 @@ module.exports = {
   award,
   complete,
   start,
+  startMinigame,
   answer,
   grantDto,
 };

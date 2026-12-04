@@ -55,6 +55,7 @@ test(
     assert.deepEqual(beforeCatalog.data.capabilities, {
       playerTitles: false,
       extraConfig: false,
+      minigameQuestions: false,
     });
     const before = snapshot(server.dataDirectory());
     assert.equal(Object.keys(before).length, 25);

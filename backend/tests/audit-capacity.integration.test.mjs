@@ -182,6 +182,30 @@ test(
           (field) => field.name === "safeDiff",
         ).maxSize = capacity;
         expectedAudit.updated = newAudit.updated;
+        const newQuestions = afterSchema.find(
+          (row) => row.name === "game_questions",
+        );
+        const expectedQuestions = expected.find(
+          (row) => row.name === "game_questions",
+        );
+        expectedQuestions.fields.find(
+          (field) => field.name === "kind",
+        ).values = ["text", "choice", "minigame"];
+        expectedQuestions.updated = newQuestions.updated;
+        const newSubmissions = afterSchema.find(
+          (row) => row.name === "game_answer_submissions",
+        );
+        const newSubmissionMeta = newSubmissions.fields.find(
+          (field) => field.name === "meta",
+        );
+        assert(newSubmissionMeta);
+        assert.equal(newSubmissionMeta.type, "json");
+        assert.equal(newSubmissionMeta.maxSize, 32768);
+        const expectedSubmissions = expected.find(
+          (row) => row.name === "game_answer_submissions",
+        );
+        expectedSubmissions.fields.push(newSubmissionMeta);
+        expectedSubmissions.updated = newSubmissions.updated;
         const newQuestionClues = afterSchema.find(
           (row) => row.name === "game_question_clues",
         );
@@ -214,6 +238,8 @@ test(
                 "game_progress_watches",
                 "game_progress_deliveries",
                 "game_invitations",
+                "game_question_minigames",
+                "game_minigame_attempts",
               ].includes(row.name),
           ),
           expected,
@@ -238,6 +264,8 @@ test(
           "game_progress_watches",
           "game_progress_deliveries",
           "game_invitations",
+          "game_question_minigames",
+          "game_minigame_attempts",
         ]) {
           const collection = afterSchema.find((row) => row.name === name);
           assert(collection);
@@ -252,6 +280,12 @@ test(
           assert.deepEqual(after[name], []);
           delete after[name];
         }
+        after.game_answer_submissions = after.game_answer_submissions.map(
+          ({ meta, ...row }) => {
+            assert.equal(meta, null);
+            return row;
+          },
+        );
         assert.deepEqual(after, before);
       },
     );

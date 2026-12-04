@@ -1,3 +1,40 @@
+import type { AdminQuestion, GameMinigameJudgeMode, GameQuestion } from "./contracts";
+
+export const questionKindLabels: Record<GameQuestion["kind"], string> = {
+  text: "填空",
+  choice: "单选",
+  minigame: "H5 小游戏",
+};
+
+export const minigameJudgeLabels: Record<GameMinigameJudgeMode, string> = {
+  result: "游戏结果（L1）",
+  score: "分数达标（L1）",
+  answer: "机关答案（L2）",
+};
+
+export const minigameRejectionLabels: Record<string, string> = {
+  MIN_DURATION_NOT_MET: "未达到最短游玩时长",
+  LOCKED: "关卡已锁定",
+  COOLING_DOWN: "关卡仍在冷却",
+  INVALID_INPUT: "机关答案不能为空",
+  INVALID_ATTEMPT: "挑战票据已失效",
+};
+
+export const minigameOutcomeLabels = { passed: "游戏报告通过", failed: "游戏报告失败" };
+
+export function questionJudgeLabel(question: Pick<AdminQuestion, "kind" | "fuzzyMatch" | "minigame">) {
+  const answerLabel = question.fuzzyMatch ? "包含全部关键词" : "精确匹配";
+  if (question.kind === "choice") return "精确匹配";
+  if (question.kind === "text") return answerLabel;
+
+  const config = question.minigame;
+  if (!config) return "未配置";
+  const mode = minigameJudgeLabels[config.judgeMode];
+  if (config.judgeMode === "answer") return `${mode} · ${answerLabel}`;
+  if (config.judgeMode === "score" && config.minScore !== null) return `${mode} · ≥ ${config.minScore}`;
+  return mode;
+}
+
 export const auditActionLabels: Record<string, string> = {
   create_admin_account: "创建后台账号",
   change_admin_role: "调整后台权限",

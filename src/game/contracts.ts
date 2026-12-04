@@ -52,13 +52,56 @@ export interface GameOption {
   imageUrl: string;
   videoUrl: string;
 }
+export type GameMinigameJudgeMode = "result" | "score" | "answer";
+export type GameMinigameBgmPolicy = "pause_host" | "keep_host";
+export type GameMinigameOrientation = "any" | "portrait" | "landscape";
+export interface GameMinigameConfig {
+  entryUrl: string;
+  slug: string;
+  versionHash: string;
+  judgeMode: GameMinigameJudgeMode;
+  minScore: number | null;
+  bgmPolicy: GameMinigameBgmPolicy;
+  orientation: GameMinigameOrientation;
+  allowReplay: boolean;
+  actionLabel: string;
+  gameConfig: Record<string, unknown>;
+}
+export interface AdminMinigameConfig extends GameMinigameConfig {
+  minDurationMs: number;
+}
+export interface GameMinigameSubmissionMeta {
+  outcome: "passed" | "failed";
+  score: number | null;
+  summary: string;
+  durationMs: number | null;
+  stats: Record<string, string | number> | null;
+}
+export type GameMinigameStartResult = {
+  startedAt: string;
+  serverTime: string;
+} & (
+  | { mode: "play"; attemptToken: string; expiresAt: string }
+  | { mode: "replay"; attemptToken: null; expiresAt: null }
+);
+/** 答题请求中的 minigame 字段。 */
+export interface GameMinigameSubmitInput {
+  attemptToken: string;
+  outcome: GameMinigameSubmissionMeta["outcome"];
+  score?: number;
+  answer?: string;
+  summary?: string;
+  durationMs?: number;
+  stats?: Record<string, string | number>;
+}
 export interface GameQuestion {
   id: string;
-  kind: "text" | "choice";
+  kind: "text" | "choice" | "minigame";
   title: string;
   placeholder: string;
   content: GameContentBlock[];
   options: GameOption[];
+  minigame?: GameMinigameConfig | null;
 }
 export interface GameAssignmentSummary {
   id: string;
@@ -90,6 +133,8 @@ export interface GameLevel extends GameExtra {
   presentationOverride: GamePresentation;
   question: GameQuestion | null;
   lastAnswer: string;
+  hasPenalty?: boolean;
+  lastSubmissionMeta?: GameMinigameSubmissionMeta | null;
 }
 export interface GameClueContent {
   title: string;
@@ -142,6 +187,8 @@ export interface GameAnswerResult {
   effects?: GameClueEffect[];
   assignment: GameAssignment;
   player: GamePlayer;
+  nextAttemptToken?: string | null;
+  rejectedReason?: string;
 }
 export interface GameReward {
   id: string;
@@ -258,6 +305,7 @@ export interface GamePenalty {
   seconds?: number;
 }
 export interface AdminQuestion extends GameQuestion {
+  minigame?: AdminMinigameConfig | null;
   seriesKey: string;
   revision: number;
   status: "draft" | "published" | "archived";
@@ -450,7 +498,11 @@ export interface AdminNarrative {
   payload: Record<string, unknown>;
 }
 export interface AdminCatalog {
-  capabilities?: { playerTitles: boolean; extraConfig: boolean };
+  capabilities?: {
+    playerTitles: boolean;
+    extraConfig: boolean;
+    minigameQuestions?: boolean;
+  };
   players: (GamePlayer & { status: "active" | "disabled" })[];
   ranks: GameRank[];
   questions: AdminQuestion[];

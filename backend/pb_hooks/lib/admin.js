@@ -7,6 +7,7 @@ const questionSettings = require(`${__hooks}/lib/question-settings.js`);
 const extras = require(`${__hooks}/lib/extra-config.js`);
 const titles = require(`${__hooks}/lib/player-titles.js`);
 const invitations = require(`${__hooks}/lib/invitations.js`);
+const minigames = require(`${__hooks}/lib/minigames.js`);
 function playerDto(app, row, titleRows) {
   return { ...game.me(app, row, titleRows), status: row.getString("status") };
 }
@@ -21,6 +22,9 @@ function questionDto(app, row, commonClueCount) {
       ["seriesKey", "revision", "status", "kind", "title", "placeholder"],
       ["content", "options"],
     ),
+    ...(row.getString("kind") === "minigame"
+      ? { minigame: minigames.adminConfig(app, row.id) }
+      : {}),
     acceptedAnswers: secret ? db.json(secret, "acceptedAnswers", []) : [],
     fuzzyMatch: settings.answerMatchMode === questionSettings.CONTAINS_ALL,
     groupName: settings.groupName,
@@ -125,6 +129,7 @@ function catalog(e) {
     capabilities: {
       playerTitles: titles.available(e.app),
       extraConfig: extras.available(e.app),
+      minigameQuestions: minigames.available(e.app),
     },
     players: db
       .all(e.app, "game_players")
@@ -336,19 +341,29 @@ function saveQuestion(e, id, body) {
         : version(app, "game_questions", prior, body.clone === true);
       const source =
         body.clone === true && prior ? questionDto(app, prior) : body;
-      if (!["text", "choice"].includes(source.kind))
+      if (!["text", "choice", "minigame"].includes(source.kind))
         r.fail("INVALID_INPUT", "未知题型");
+      let minigame = null;
+      if (source.kind === "minigame") {
+        minigames.requireAvailable(app);
+        minigame = minigames.normalizeConfig(source.minigame);
+      }
       Object.assign(fields, {
         kind: source.kind,
         title: r.text(source.title, "题目标题", 200),
         placeholder: r.text(source.placeholder || "", "占位提示", 500, false),
         content: contentBlocks(source.content),
-        options: options(source.options),
+        options: minigame ? [] : options(source.options),
       });
       const answers = r
-        .list(source.acceptedAnswers, "答案", 30)
+        .list(
+          minigame && source.acceptedAnswers === undefined ? [] : source.acceptedAnswers,
+          "答案",
+          30,
+        )
         .map((answer) => r.text(answer, "答案", 4000));
-      if (!answers.length) r.fail("INVALID_INPUT", "至少配置一个答案");
+      if (!answers.length && (!minigame || minigame.judgeMode === "answer"))
+        r.fail("INVALID_INPUT", "至少配置一个答案");
       if (
         source.fuzzyMatch !== undefined &&
         typeof source.fuzzyMatch !== "boolean"
@@ -378,6 +393,8 @@ function saveQuestion(e, id, body) {
         for (const key of Object.keys(fields)) row.set(key, fields[key]);
         app.save(row);
       } else row = db.create(app, "game_questions", fields);
+      if (minigame || (before && before.kind === "minigame"))
+        minigames.saveConfig(app, row.id, minigame);
       const secret = db.maybe(app, "game_answer_keys", "question={:id}", {
         id: row.id,
       });
@@ -654,7 +671,9 @@ function saveSession(e, id, body) {
       for (const [index, input] of r
         .list(source.levels, "小关卡", 100)
         .entries()) {
-        db.get(app, "game_questions", input.question);
+        const question = db.get(app, "game_questions", input.question);
+        if (question.getString("kind") === "minigame")
+          minigames.adminConfig(app, question.id);
         const step = db.create(app, "game_session_levels", {
           session: row.id,
           question: input.question,
@@ -882,6 +901,8 @@ function publish(e, table, id, body) {
     if (row.getString("status") === "published") return { id };
     if (row.getString("status") !== "draft")
       r.fail("INVALID_STATE", "归档内容不能重新发布", 409);
+    if (table === "game_questions" && row.getString("kind") === "minigame")
+      minigames.adminConfig(app, row.id);
     if (table === "game_sessions") {
       const steps = db.all(app, "game_session_levels", "session={:id}", { id });
       if (!steps.length) r.fail("INVALID_INPUT", "场次至少需要一个关卡");

@@ -3,7 +3,7 @@ import { AdminTable, EditorDrawer, Field, PageCard } from "./ui";
 import { PlayerTitleEditor } from "./PlayerTitleEditor";
 import { NfcEntryDrawer } from "./NfcEntryDrawer";
 import { pb } from "../pocketbase";
-import { auditActionLabels, entityLabels } from "./display-labels";
+import { auditActionLabels, entityLabels, minigameOutcomeLabels, minigameRejectionLabels } from "./display-labels";
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -30,6 +30,7 @@ import type {
   AdminAssignment,
   AdminAssignmentSummary,
   GamePlayer,
+  GameMinigameSubmissionMeta,
   GameReward,
   GameRank,
 } from "./contracts";
@@ -495,6 +496,7 @@ function Progress({ catalog }: { catalog: AdminCatalog }) {
       answer: string;
       result: string;
       submittedAt: string;
+      meta?: GameMinigameSubmissionMeta & { serverDurationMs?: number | null; rejectedReason?: string };
     }[];
   }>(selected ? `/admin/assignments/${selected}/submissions` : "");
   const refresh = async () => {
@@ -709,7 +711,26 @@ function Progress({ catalog }: { catalog: AdminCatalog }) {
               rowKey="id"
               dataSource={submissions.data?.items || []}
               columns={[
-                { title: "回答", dataIndex: "answer" },
+                {
+                  title: "回答",
+                  dataIndex: "answer",
+                  width: submissions.data?.items.some((row) => row.meta) ? 300 : undefined,
+                  render: (answer: string, { meta }) => !meta ? answer : (
+                    <div className="admin-minigame-submission">
+                      <Typography.Text strong>{minigameOutcomeLabels[meta.outcome]}</Typography.Text>
+                      {meta.summary && <span>摘要：{meta.summary}</span>}
+                      {answer && answer !== meta.summary && answer !== meta.outcome && <span>回答：{answer}</span>}
+                      <span>得分：{meta.score ?? "—"}</span>
+                      <span>客户端耗时：{meta.durationMs == null ? "—" : `${meta.durationMs} 毫秒`}</span>
+                      <span>服务端耗时：{meta.serverDurationMs == null ? "—" : `${meta.serverDurationMs} 毫秒`}</span>
+                      {meta.rejectedReason && (
+                        <Typography.Text type="danger" title={meta.rejectedReason}>
+                          拒绝原因：{minigameRejectionLabels[meta.rejectedReason] ?? meta.rejectedReason}
+                        </Typography.Text>
+                      )}
+                    </div>
+                  ),
+                },
                 {
                   title: "结果",
                   dataIndex: "result",

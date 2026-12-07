@@ -1129,6 +1129,126 @@ select {
   gap: 4px;
   min-height: 36px;
 }
+
+.admin-minigame-library-toolbar > .admin-minigame-library-search {
+  width: min(380px, 100%);
+  min-width: 0;
+}
+.admin-minigame-library-toolbar > .ant-select { min-width: 128px; }
+.admin-minigame-library .admin-table-region { container-type: inline-size; }
+.admin-minigame-library-empty { overflow-wrap: anywhere; }
+@container (max-width: 1035px) {
+  .admin-minigame-library .admin-table-hint { display: block; }
+}
+.admin-minigame-library .ant-alert { margin-block-end: 14px; }
+.admin-minigame-library-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 140px;
+  color: var(--admin-muted);
+}
+.admin-minigame-library-cell {
+  display: grid;
+  gap: 5px;
+  justify-items: start;
+  min-width: 0;
+}
+.admin-minigame-library-cell .ant-tag,
+.admin-minigame-library-release .ant-tag { margin-inline-end: 0; }
+.admin-minigame-library-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.admin-minigame-library .ant-table-cell .ant-btn-link { padding-inline: 4px; }
+.admin-minigame-library-drawer .ant-drawer-title,
+.admin-minigame-library-drawer .ant-alert,
+.admin-minigame-library-releases,
+.admin-minigame-library-selector { overflow-wrap: anywhere; }
+.admin-minigame-library-drawer .ant-drawer-body { container-type: inline-size; }
+.admin-minigame-library-drawer .ant-alert,
+.admin-minigame-library-notes-modal .ant-alert { margin-block-end: 14px; }
+.admin-minigame-library-drawer .admin-minigame-library-entry-field,
+.admin-minigame-library-drawer .admin-minigame-config-field { margin-block-end: 10px; }
+.admin-minigame-library-drawer .ant-input-number-affix-wrapper,
+.admin-minigame-config .ant-input-number-affix-wrapper { width: 100%; }
+.admin-minigame-library-releases {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-minigame-library-release {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  background: var(--admin-surface);
+}
+.admin-minigame-library-release h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.admin-minigame-library-release header > .ant-typography { display: block; margin-block-start: 4px; }
+.admin-minigame-library-release-entry {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--admin-subtle);
+}
+.admin-minigame-library-release-notes { white-space: pre-wrap; }
+.admin-minigame-library-references {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-minigame-library-references li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.admin-minigame-library-danger {
+  display: grid;
+  gap: 6px;
+  border-block-start: 1px solid var(--admin-line);
+  padding-block-start: 10px;
+}
+.admin-minigame-library-template {
+  border-block-start: 1px solid var(--admin-line);
+  padding-block-start: 16px;
+}
+.admin-minigame-library-selector {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-block-end: 20px;
+  padding: 14px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  background: var(--admin-subtle);
+}
+.admin-minigame-library-selector h5.ant-typography { margin: 0; }
+.admin-minigame-library-selector .ant-form-item { margin-block-end: 0; }
+.admin-minigame-library-selector .admin-field-grid { row-gap: 10px; }
+.admin-minigame-library-template-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
 .admin-minigame-modal .ant-modal { top: 24px; }
 .admin-minigame-sandbox {
   display: grid;
@@ -1221,10 +1341,27 @@ select {
   .admin-minigame-toolbar .ant-select { min-height: 44px; }
   .admin-minigame-config .ant-input-number-input { font-size: 16px; }
   .admin-minigame-modal .ant-modal { top: 12px; }
+  .admin-minigame-library-toolbar > .ant-btn,
+  .admin-minigame-library .admin-page-actions > .ant-btn { width: 100%; }
+  .admin-minigame-library .ant-btn,
+  .admin-minigame-library-drawer .ant-btn,
+  .admin-minigame-library-selector .ant-btn,
+  .admin-minigame-library-notes-modal .ant-btn,
+  .admin-minigame-library-toolbar .ant-input-affix-wrapper { min-height: 44px; }
+  .admin-minigame-library-toolbar .ant-select-single,
+  .admin-minigame-library-selector .ant-select-single,
+  .admin-minigame-library-drawer .ant-select-single { height: 44px; }
+  .admin-minigame-library-release { padding: 12px; }
+  .admin-minigame-library-drawer .ant-input-number-input,
+  .admin-minigame-library-notes-modal textarea.ant-input { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .admin-minigame-modal *,
-  .admin-minigame-modal .ant-modal-mask {
+  .admin-minigame-modal .ant-modal-mask,
+  .admin-minigame-library-notes-modal *,
+  .ant-modal-confirm *,
+  .ant-select-dropdown,
+  .ant-message-notice {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;

@@ -56,6 +56,7 @@ test(
       playerTitles: false,
       extraConfig: false,
       minigameQuestions: false,
+      minigameLibrary: false,
     });
     const before = snapshot(server.dataDirectory());
     assert.equal(Object.keys(before).length, 25);

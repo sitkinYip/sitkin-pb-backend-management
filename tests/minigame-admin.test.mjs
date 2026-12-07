@@ -7,6 +7,9 @@ import {
   buildQuestionSavePayload,
   evaluatePreviewSubmit,
   fetchMinigameManifest,
+  gameConfigToFormText,
+  JSAPI_UI_REQUEST_EXIT,
+  JSAPI_VERSION,
   minigameFormDefaults,
   minigameToFormFields,
   MINIGAME_BOOT_TYPE,
@@ -51,6 +54,7 @@ test("游戏参数接受 JSON 对象并按 UTF-8 字节限制大小", () => {
   assert.equal(parseGameConfigText(exactly).ok, true);
   assert.match(parseGameConfigText(`${exactly} `).message, /32768 字节/);
   assert.match(parseGameConfigText(JSON.stringify({ a: "星".repeat(10921) })).message, /32768 字节/);
+  assert.equal(gameConfigToFormText(JSON.parse(exactly)), exactly);
 });
 
 test("题型保存按判题模式裁剪字段，服务端值按秒和格式化 JSON 回显", () => {
@@ -87,7 +91,7 @@ test("题型保存按判题模式裁剪字段，服务端值按秒和格式化 J
       },
     });
     assert.deepEqual(minigameToFormFields({ ...actual.minigame, minDurationMs: 1500 }), {
-      entryUrl, judgeMode, minScore: actual.minigame.minScore, minDurationSec: 2,
+      entryUrl, judgeMode, minScore: actual.minigame.minScore, minDurationSec: 1.5,
       bgmPolicy: "keep_host", orientation: "portrait", allowReplay: false,
       actionLabel: "开始", gameConfigText: '{\n  "difficulty": 2\n}',
     });
@@ -138,7 +142,14 @@ test("协议 v1 只接受结构正确的启动和游戏消息", () => {
   const submit = { type: "game:submit", requestId: "submit-1", payload: { outcome: "passed", durationMs: 12, stats: { stars: 2 } } };
   const exit = { type: "game:exit", payload: { reason: "user_cancel", message: "退出" } };
   const event = { type: "game:event", payload: { name: "round_started", payload: { round: 1 } } };
-  for (const message of [ready, submit, exit, event]) assert.deepEqual(parseMinigameGameMessage(message), message);
+  assert.deepEqual(parseMinigameGameMessage(ready)?.payload.capabilities, { ...ready.payload.capabilities, customExit: false });
+  const customExit = { ...ready, payload: { capabilities: { ...ready.payload.capabilities, customExit: true } } };
+  const jsapi = { type: "game:jsapi", requestId: "exit-1", payload: { method: JSAPI_UI_REQUEST_EXIT } };
+  assert.equal(JSAPI_VERSION, 1);
+  assert.equal(JSAPI_UI_REQUEST_EXIT, "ui.requestExit");
+  for (const message of [customExit, submit, exit, event, jsapi, { ...jsapi, payload: { ...jsapi.payload, params: {} } }]) {
+    assert.deepEqual(parseMinigameGameMessage(message), message);
+  }
   for (const bad of [
     null, [], { ...ready, payload: { capabilities: { inGameCooldown: true } } },
     { ...submit, requestId: " " }, { ...submit, payload: { outcome: "win" } },
@@ -146,6 +157,10 @@ test("协议 v1 只接受结构正确的启动和游戏消息", () => {
     { ...submit, payload: { ...submit.payload, durationMs: -1 } },
     { ...submit, payload: { ...submit.payload, stats: { stars: false } } },
     { ...exit, payload: { reason: "unknown" } }, { ...event, payload: { name: "", payload: [] } },
+    { ...ready, payload: { capabilities: { ...ready.payload.capabilities, customExit: "true" } } },
+    { ...jsapi, requestId: "  " }, { ...jsapi, requestId: "r".repeat(101) }, { ...jsapi, requestId: 1 },
+    ...["ui", "UI.requestExit", "ui.requestExit\n", "ui..requestExit", `ui.${"r".repeat(78)}`].map((method) => ({ ...jsapi, payload: { method } })),
+    ...[[], null, 0, new Date()].map((params) => ({ ...jsapi, payload: { ...jsapi.payload, params } })),
   ]) assert.equal(parseMinigameGameMessage(bad), null);
 });
 
@@ -252,20 +267,25 @@ test("题目和场次预览仅透出玩家侧小游戏字段", async () => {
 });
 
 test("小游戏字段的控件保持唯一直接子节点，iframe 保存隔离属性", async () => {
-  const source = await readFile(new URL("../src/game/components/MinigameConfigFields.tsx", import.meta.url), "utf8");
-  const file = ts.createSourceFile("MinigameConfigFields.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const fieldChildren = [];
-  function visit(node) {
-    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(file) === "Field") {
-      const children = node.children.filter((child) => !ts.isJsxText(child) || child.getText(file).trim());
-      assert.equal(children.length, 1, node.openingElement.getText(file));
-      assert.ok(ts.isJsxSelfClosingElement(children[0]));
-      fieldChildren.push(children[0].tagName.getText(file));
+  for (const [fileName, fieldCount] of [
+    ["MinigameConfigFields.tsx", 1], ["MinigameSettingsFields.tsx", 8],
+    ["MinigameReleaseDrawer.tsx", 5], ["MinigameLibraryDetailDrawer.tsx", 5], ["MinigameLibrarySelector.tsx", 2],
+  ]) {
+    const source = await readFile(new URL(`../src/game/components/${fileName}`, import.meta.url), "utf8");
+    const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    let fields = 0;
+    function visit(node) {
+      if (ts.isJsxElement(node) && node.openingElement.tagName.getText(file) === "Field") {
+        const children = node.children.filter((child) => !ts.isJsxText(child) || child.getText(file).trim());
+        assert.equal(children.length, 1, node.openingElement.getText(file));
+        assert.ok(ts.isJsxSelfClosingElement(children[0]));
+        fields++;
+      }
+      ts.forEachChild(node, visit);
     }
-    ts.forEachChild(node, visit);
+    visit(file);
+    assert.equal(fields, fieldCount, fileName);
   }
-  visit(file);
-  assert.deepEqual(fieldChildren, ["Input", "Select", "InputNumber", "InputNumber", "Input", "Select", "Select", "Switch", "Input.TextArea"]);
   const sandbox = await readFile(new URL("../src/game/components/MinigameSandboxModal.tsx", import.meta.url), "utf8");
   assert.match(sandbox, /sandbox="allow-scripts allow-same-origin allow-pointer-lock"/);
   assert.match(sandbox, /referrerPolicy="strict-origin-when-cross-origin"/);

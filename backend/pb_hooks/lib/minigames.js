@@ -35,12 +35,13 @@ function score(value, name) {
 function trimmedText(value, name, max) {
   return r.text(typeof value === "string" ? value.trim() : value, name, max, false);
 }
-function normalizeConfig(raw) {
-  plainObject(raw, "小游戏配置");
-  const entryUrl = raw.entryUrl;
+function parseEntryUrl(entryUrl) {
   const match = typeof entryUrl === "string" && entryPattern.exec(entryUrl);
   if (!match || match[0] !== entryUrl)
     r.fail("INVALID_INPUT", "小游戏入口须为 games.sitkin.top 上带版本哈希的 index.html");
+  return { entryUrl, slug: match[1], versionHash: match[2] };
+}
+function normalizeSettings(raw) {
   const {
     judgeMode,
     bgmPolicy = "pause_host",
@@ -62,9 +63,6 @@ function normalizeConfig(raw) {
   if (bytes(gameConfig) > 32768)
     r.fail("INVALID_INPUT", "游戏参数不能超过 32768 字节");
   return {
-    entryUrl,
-    slug: match[1],
-    versionHash: match[2],
     judgeMode,
     minScore: judgeMode === "score" ? score(raw.minScore, "最低分数") : null,
     minDurationMs: r.integer(minDurationMs, "最短挑战耗时", 0, 3600000),
@@ -74,6 +72,10 @@ function normalizeConfig(raw) {
     actionLabel: trimmedText(actionLabel, "开局按钮文案", 30),
     gameConfig,
   };
+}
+function normalizeConfig(raw) {
+  plainObject(raw, "小游戏配置");
+  return { ...parseEntryUrl(raw.entryUrl), ...normalizeSettings(raw) };
 }
 function configRecord(app, questionId) {
   return db.maybe(app, configs, "question={:id}", { id: questionId });
@@ -237,6 +239,8 @@ function publicMeta({ outcome, score, summary, durationMs, stats }) {
 module.exports = {
   available,
   requireAvailable,
+  parseEntryUrl,
+  normalizeSettings,
   normalizeConfig,
   adminConfig,
   publicConfig,

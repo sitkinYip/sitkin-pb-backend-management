@@ -24,6 +24,7 @@ import { Title } from "./components/title";
 import { navigationResources } from "./components/navigation";
 import { ColorModeContextProvider } from "./contexts/color-mode";
 import { ContentPage } from "./game/ContentPages";
+import { MinigameLibraryPage } from "./game/MinigameLibraryPage";
 import { AuditPage, OperationPage } from "./game/OperationPages";
 import { AdminProfilePage } from "./pages/admin-accounts/Profile";
 import { AdminAccountsPage } from "./pages/admin-accounts/Accounts";
@@ -114,6 +115,7 @@ function App() {
                       element={<ContentPage section={section} />}
                     />
                   ))}
+                  <Route path="/minigames" element={<MinigameLibraryPage />} />
                   {(
                     [
                       "players",

@@ -1,4 +1,4 @@
-import type { AdminQuestion, GameMinigameJudgeMode, GameQuestion } from "./contracts";
+import type { AdminQuestion, GameMinigameJudgeMode, GameMinigameOrientation, GameQuestion } from "./contracts";
 
 export const questionKindLabels: Record<GameQuestion["kind"], string> = {
   text: "填空",
@@ -10,6 +10,12 @@ export const minigameJudgeLabels: Record<GameMinigameJudgeMode, string> = {
   result: "游戏结果（L1）",
   score: "分数达标（L1）",
   answer: "机关答案（L2）",
+};
+
+export const minigameOrientationLabels: Record<GameMinigameOrientation, string> = {
+  any: "自适应",
+  portrait: "竖屏优先",
+  landscape: "横屏优先",
 };
 
 export const minigameRejectionLabels: Record<string, string> = {

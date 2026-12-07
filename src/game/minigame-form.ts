@@ -70,12 +70,12 @@ export async function fetchMinigameManifest(entryUrl: string, signal?: AbortSign
   return { schemaVersion, slug, versionHash, fileCount, totalBytes, createdAt };
 }
 
-export type MinigameFormFields = Pick<AdminMinigameConfig,
+export type MinigameSettingsForm = Pick<AdminMinigameConfig,
   "judgeMode" | "minScore" | "bgmPolicy" | "orientation" | "allowReplay" | "actionLabel"> & {
-  entryUrl?: string;
   minDurationSec: number;
   gameConfigText: string;
 };
+export type MinigameFormFields = MinigameSettingsForm & { entryUrl?: string };
 
 export function minigameFormDefaults(): MinigameFormFields {
   return {
@@ -96,13 +96,18 @@ export function minigameToFormFields(config?: AdminMinigameConfig | null): Minig
     entryUrl: config.entryUrl,
     judgeMode: config.judgeMode,
     minScore: config.minScore,
-    minDurationSec: Math.round(config.minDurationMs / 1000),
+    minDurationSec: config.minDurationMs / 1000,
     bgmPolicy: config.bgmPolicy,
     orientation: config.orientation,
     allowReplay: config.allowReplay,
     actionLabel: config.actionLabel,
-    gameConfigText: JSON.stringify(config.gameConfig ?? {}, null, 2),
+    gameConfigText: gameConfigToFormText(config.gameConfig ?? {}),
   };
+}
+
+export function gameConfigToFormText(config: Record<string, unknown>): string {
+  const formatted = JSON.stringify(config, null, 2);
+  return new TextEncoder().encode(formatted).length <= 32768 ? formatted : JSON.stringify(config);
 }
 
 export function parseGameConfigText(text: string):
@@ -202,8 +207,10 @@ export function minigamePreviewConfig(value: unknown): GameMinigameConfig {
 export const MINIGAME_PROTOCOL_VERSION = 1;
 export const MINIGAME_BOOT_TYPE = "starward:boot";
 export const MINIGAME_CONNECT_TYPE = "starward:connect";
+export const JSAPI_VERSION = 1;
+export const JSAPI_UI_REQUEST_EXIT = "ui.requestExit";
 
-export type PreviewCapabilities = { inGameCooldown: boolean; inGameRetry: boolean };
+export type PreviewCapabilities = { inGameCooldown: boolean; inGameRetry: boolean; customExit: boolean };
 export type PreviewSubmitPayload = {
   outcome: "passed" | "failed";
   score?: number;
@@ -213,12 +220,14 @@ export type PreviewSubmitPayload = {
   stats?: Record<string, string | number>;
 };
 type ExitPayload = { reason?: "user_cancel" | "completed" | "error"; message?: string };
-type GameMessage =
+export type GameMessage =
   | { type: "game:ready"; payload: { capabilities: PreviewCapabilities } }
   | { type: "game:submit"; requestId: string; payload: PreviewSubmitPayload }
+  | { type: "game:jsapi"; requestId: string; payload: { method: string; params?: Record<string, unknown> } }
   | { type: "game:exit"; payload: ExitPayload }
   | { type: "game:event"; payload: { name: string; payload?: Record<string, unknown> } };
 
+const jsapiMethodName = /^[a-z][a-z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/;
 const isIdentifier = (value: unknown): value is string => isText(value) && value.trim().length > 0;
 const optional = (value: unknown, check: (value: unknown) => boolean) => value === undefined || check(value);
 
@@ -235,9 +244,9 @@ export function parseMinigameGameMessage(raw: unknown): GameMessage | null {
     case "game:ready": {
       const { capabilities } = payload;
       if (!isRecord(capabilities)) return null;
-      const { inGameCooldown, inGameRetry } = capabilities;
-      return typeof inGameCooldown === "boolean" && typeof inGameRetry === "boolean"
-        ? { type, payload: { capabilities: { inGameCooldown, inGameRetry } } }
+      const { inGameCooldown, inGameRetry, customExit = false } = capabilities;
+      return typeof inGameCooldown === "boolean" && typeof inGameRetry === "boolean" && typeof customExit === "boolean"
+        ? { type, payload: { capabilities: { inGameCooldown, inGameRetry, customExit } } }
         : null;
     }
     case "game:submit":
@@ -247,6 +256,13 @@ export function parseMinigameGameMessage(raw: unknown): GameMessage | null {
         optional(payload.stats, (value) => isRecord(value) && Object.values(value).every((item) => isNumber(item) || isText(item)))
         ? { type, requestId, payload: payload as PreviewSubmitPayload }
         : null;
+    case "game:jsapi": {
+      const { method, params } = payload;
+      if (!isIdentifier(requestId) || requestId.length > 100 ||
+        !isText(method) || method.length > 80 || jsapiMethodName.exec(method)?.[0] !== method ||
+        (params !== undefined && !isRecord(params))) return null;
+      return { type, requestId, payload: params === undefined ? { method } : { method, params } };
+    }
     case "game:exit":
       return optional(payload.reason, (value) => value === "user_cancel" || value === "completed" || value === "error") && optional(payload.message, isText)
         ? { type, payload: payload as ExitPayload }

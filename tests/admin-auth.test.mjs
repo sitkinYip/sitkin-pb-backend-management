@@ -159,6 +159,16 @@ test("only current menu routes can be preserved as login destinations", () => {
   );
 });
 
+test("小游戏库位于题库之后并遵循运营权限", () => {
+  const index = adminResources.findIndex((resource) => resource.list === "/questions");
+  assert.deepEqual(adminResources.at(index + 1), {
+    name: "minigames", list: "/minigames", meta: { label: "小游戏库" },
+  });
+  assert.equal(adminReturnPath("/minigames?status=archived"), "/minigames?status=archived");
+  for (const role of ["operator", "superadmin", "legacy"]) assert.equal(canOpenAdminPage(role, "/minigames"), true);
+  for (const role of ["auditor", null]) assert.equal(canOpenAdminPage(role, "/minigames"), false);
+});
+
 test("Refine return parameter is sanitized before its login hook mounts", () => {
   assert.equal(normalizeAdminLoginSearch("?to=%2Flevels"), "");
   assert.equal(normalizeAdminLoginSearch("?to=https%3A%2F%2Fother.test"), "");

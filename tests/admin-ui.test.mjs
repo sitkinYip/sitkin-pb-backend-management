@@ -329,7 +329,7 @@ test("uploaded media fields preview in place without opening a new tab", async (
 });
 
 test("every active area has guidance and critical rules stay explicit", () => {
-  assert.equal(Object.keys(guides.pageGuides).length, 13);
+  assert.equal(Object.keys(guides.pageGuides).length, 14);
   for (const guide of Object.values(guides.pageGuides)) {
     assert(guide.description);
     assert.equal(guide.steps.length, 3);
@@ -339,6 +339,7 @@ test("every active area has guidance and critical rules stay explicit", () => {
   assert.match(guides.fieldGuides["下发范围"].hint, /不包含以后新建/);
   assert.match(guides.fieldGuides["累计经验下限"].hint, /不是/);
   assert.match(guides.pageGuides["鸿蒙推送"].steps[1], /已授权并绑定设备/);
+  assert.match(guides.pageGuides["小游戏库"].steps[2], /只有无引用的版本可以删除台账/);
 });
 
 test("responsive rules fix viewport sizing and replace fixed form rows with grids", async () => {

@@ -652,6 +652,7 @@ test(
           playerTitles: true,
           extraConfig: true,
           minigameQuestions: true,
+          minigameLibrary: true,
         });
         const beforeRestart = await me(a);
         await server.restart();

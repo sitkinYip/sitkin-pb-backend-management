@@ -28,7 +28,8 @@ const ok = (response) => {
 };
 
 test("real PocketBase: minigame release verifier preserves legacy questions/submissions and rejects unrelated drift", { timeout: 120000 }, async (t) => {
-  const names = readdirSync(new URL("../pb_migrations", import.meta.url)).filter((name) => name.endsWith(".js"));
+  const names = readdirSync(new URL("../pb_migrations", import.meta.url))
+    .filter((name) => /^\d+_.+\.js$/.test(name) && name <= migration);
   const server = await createTestServer({ migrationNames: names.filter((name) => name !== migration) });
   t.after(() => server.stop());
 

@@ -59,6 +59,35 @@
 | 新管理端 + 旧后端 | 用目录能力标记控制小游戏编辑入口 |
 | 新管理端 + 新后端 + 旧玩家端 | 发布与下发首个小游戏场次前须完成玩家端验收 |
 
+### 小游戏版本库
+
+`1796500000_minigame_library.js` 在小游戏题目迁移之后新增私有空集合 `game_minigames` 和 `game_minigame_releases`，适用 `additive-empty-collections-v1` 发布校验。运营管理员通过目录的 `capabilities.minigameLibrary` 判断版本库是否就绪。新版 hooks 连接未迁移库时，版本库接口返回 `409 BACKEND_NOT_READY`。
+
+以下路径以 `/api/questions/v1/admin/minigames` 为根，写操作与审计记录在同一事务内提交。
+
+| 方法和路径 | 用途 |
+| --- | --- |
+| `GET /` | 列出游戏档案、登记版本和题目引用 |
+| `POST /releases` | 按入口地址登记版本，首次登记时创建档案 |
+| `PATCH /{id}` | 编辑档案、默认模板或推荐版本 |
+| `PATCH /releases/{id}` | 编辑版本说明、废弃或恢复版本、设为推荐版本 |
+| `DELETE /releases/{id}` | 删除无题目引用的版本台账记录 |
+
+登记从入口派生 `slug`、`versionHash` 和同目录的 `starward-game.json` 地址。首次登记可通过 `defaults` 提交 `default*` 模板字段，字段缺省时采用小游戏题目的默认参数和 `result` 判题。再次登记同一游戏时沿用档案的名称、描述和模板。新版本的协议版本缺省为 `1`，文件数和字节数缺省为 `0`，发布时间缺省为登记时间。重复登记仅更新显式提供的版本元数据，`fileCount: 0` 保留已有文件数。`releaseNotes: ""` 清空版本说明，`publishedAt: ""` 或 `null` 清空发布时间。POST 和 PATCH 使用 `requestId`，重试返回原回执，同一命令用相同标识提交不同内容返回 `409 IDEMPOTENCY_CONFLICT`。
+
+登记默认推荐当前有效版本，`setAsLatest: false` 在已有推荐版本时保留原推荐。废弃或删除推荐版本后，回退到按 `publishedAt`、`created`、`id` 降序排列的首个有效版本。档案 PATCH 可传 `latestVersionHash: ""` 清空推荐。题目按自身保存的版本地址和配置运行，模板、推荐和废弃状态供运营选用版本时参考。
+
+每个版本按 `slug` 和 `versionHash` 显示引用。档案按 `slug` 汇总同游戏的题目引用，包含历史上直接填写地址的版本，按题目 ID 去重。`onlineReferenceCount` 统计 `published` 状态的题目。任何状态的题目引用都会阻止删除，返回 `409 RELEASE_IN_USE`。删除作用于 PocketBase 台账记录，静态发布文件由资源站管理。
+
+| 运行组合 | 兼容行为 |
+| --- | --- |
+| 旧玩家端 + 新后端，版本库为空 | 原有题目和玩家接口按原协议运行 |
+| 旧玩家端 + 新后端，已有版本登记 | 登记和运营维护只写版本库，玩家端继续使用题目保存的入口和参数 |
+| 新玩家端 + 旧后端 | 播放仍读取题目内的小游戏配置，旧后端的题型兼容范围见上表 |
+| 旧管理端 + 新后端 | 继续按原流程维护题目和入口地址 |
+| 新管理端 + 旧后端 | `capabilities.minigameLibrary` 缺省或为 `false` 时隐藏版本库功能 |
+| 新管理端 + 新后端 + 旧玩家端 | 可以登记版本，发布并下发小游戏场次仍需先完成玩家端验收 |
+
 ## 可选：隔离后端测试（Docker）
 
 仅在需要验证后端逻辑、迁移或打包镜像时使用。执行本节才需要安装并启动 Docker；以下命令均在本目录执行。演示不会随任一前端的 `pnpm dev` 自动启动。

@@ -28,10 +28,12 @@ import { MinigameConfigFields } from "./components/MinigameConfigFields";
 import { MinigameSandboxModal, type SandboxConfig } from "./components/MinigameSandboxModal";
 import { questionJudgeLabel, questionKindLabels } from "./display-labels";
 import { buildQuestionSavePayload, cleanAcceptedAnswers, minigameToFormFields } from "./minigame-form";
+import { minigameLibraryPath } from "./minigame-library";
 import { LiveSessionSettingsDrawer } from "./LiveSessionSettingsDrawer";
 import { QuestionClueManager } from "./QuestionClueManager";
 import type {
   AdminCatalog,
+  AdminMinigameLibrary,
   AdminQuestion,
   AdminSession,
   AdminSessionLevel,
@@ -122,6 +124,7 @@ function QuestionEditor({ catalog, refresh }: EditorProps) {
   const [clueQuestionId, setClueQuestionId] = useState("");
   const [sandbox, setSandbox] = useState<SandboxConfig | null>(null);
   const sandboxTrigger = useRef<HTMLElement | null>(null);
+  const automaticLibraryDefaults = useRef(false);
   const selected = catalog.questions.find((row) => row.id === id);
   const clueQuestion = catalog.questions.find(
     (row) => row.id === clueQuestionId,
@@ -133,12 +136,15 @@ function QuestionEditor({ catalog, refresh }: EditorProps) {
   const fuzzyMatch = Form.useWatch("fuzzyMatch", form);
   const judgeMode = Form.useWatch(["minigame", "judgeMode"], { form, preserve: true });
   const minigameSupported = catalog.capabilities?.minigameQuestions === true;
+  const libraryEnabled = minigameSupported && catalog.capabilities?.minigameLibrary === true && open && kind === "minigame";
+  const library = useAdminData<AdminMinigameLibrary>(libraryEnabled ? minigameLibraryPath : "");
   const usesAnswer = kind !== "minigame" || judgeMode === "answer";
   const allowsFuzzy = kind === "text" || (kind === "minigame" && judgeMode === "answer");
   const canSave = !readOnly && (kind !== "minigame" || minigameSupported);
   const [saveError, setSaveError] = useState("");
   const groups = questionGroups(catalog.questions);
   const edit = (row?: AdminQuestion) => {
+    automaticLibraryDefaults.current = !row?.minigame?.entryUrl;
     setId(row?.id || "");
     setSaveError("");
     form.resetFields();
@@ -464,6 +470,12 @@ function QuestionEditor({ catalog, refresh }: EditorProps) {
                 form={form}
                 readOnly={readOnly}
                 backendSupported={minigameSupported}
+                library={libraryEnabled && !library.error ? library.data?.items : undefined}
+                takeAutomaticDefaults={() => {
+                  const apply = automaticLibraryDefaults.current;
+                  automaticLibraryDefaults.current = false;
+                  return apply;
+                }}
                 onOpenSandbox={(config, trigger) => {
                   sandboxTrigger.current = trigger;
                   setSandbox(config);

@@ -4,6 +4,8 @@ import { ReloadOutlined } from "@ant-design/icons";
 import { minigameRejectionLabels } from "../display-labels";
 import {
   evaluatePreviewSubmit,
+  JSAPI_UI_REQUEST_EXIT,
+  JSAPI_VERSION,
   MINIGAME_CONNECT_TYPE,
   MINIGAME_PROTOCOL_VERSION,
   parseMinigameBootMessage,
@@ -27,6 +29,12 @@ export type SandboxConfig = Pick<GameMinigameConfig, "entryUrl" | "judgeMode" | 
 type GameTheme = "light" | "dark";
 type ContextUpdate = { theme: GameTheme; muted: boolean; reducedMotion: boolean };
 type Departure = { kind: "cooldown" | "completed" | "exit"; message?: string };
+const jsapiErrors = {
+  NOT_READY: "小游戏尚未就绪",
+  METHOD_NOT_FOUND: "宿主未提供此接口",
+  INVALID_PARAMS: "退出请求不接受参数",
+};
+type JsapiError = keyof typeof jsapiErrors;
 type HostMessage =
   | { type: "host:init"; payload: ContextUpdate & {
       protocolVersion: 1;
@@ -36,10 +44,15 @@ type HostMessage =
       config: Record<string, unknown>;
       rules: { hasPenalty: boolean; judgeMode: SandboxConfig["judgeMode"]; minScore?: number };
       state: PreviewHostState;
+      jsapi: { version: typeof JSAPI_VERSION; methods: string[] };
     } }
   | { type: "host:contextUpdate"; payload: ContextUpdate }
   | { type: "host:stateUpdate"; payload: PreviewHostState }
-  | { type: "host:response"; requestId: string; ok: true; data: PreviewSubmitAck };
+  | { type: "host:response"; requestId: string; ok: true; data: PreviewSubmitAck }
+  | { type: "host:jsapiResponse"; requestId: string } & (
+      | { ok: true; data: { outcome: "closed" } }
+      | { ok: false; error: { code: JsapiError; message: string } }
+    );
 
 function initialState(): PreviewHostState {
   return { wrongCount: 0, cooldownUntil: null, locked: false, serverTime: new Date().toISOString() };
@@ -153,6 +166,7 @@ function SandboxStage({ config, origin }: { config: SandboxConfig; origin: strin
         ...(config.judgeMode === "score" && config.minScore !== null ? { minScore: config.minScore } : {}),
       },
       state: liveState(currentState.current),
+      jsapi: { version: JSAPI_VERSION, methods: [JSAPI_UI_REQUEST_EXIT] },
     },
   }));
 
@@ -232,6 +246,12 @@ function SandboxStage({ config, origin }: { config: SandboxConfig; origin: strin
         if (!ports.has(port1) || closing) return;
         const message = parseMinigameGameMessage(event.data);
         if (!message) return;
+        if (message.type === "game:jsapi" && !declared) {
+          record("游戏 → 宿主", message);
+          send(port1, { type: "host:jsapiResponse", requestId: message.requestId, ok: false,
+            error: { code: "NOT_READY", message: jsapiErrors.NOT_READY } });
+          return;
+        }
         // 接受第一个有效消息所在的端口，关闭 load 和 boot 的其余候选端口。
         if (!winner) {
           winner = port1;
@@ -251,6 +271,25 @@ function SandboxStage({ config, origin }: { config: SandboxConfig; origin: strin
         if (message.type === "game:exit") {
           closing = true;
           setDeparture({ kind: "exit", message: message.payload.message?.slice(0, 500) });
+        }
+        if (message.type === "game:event" && message.payload.name === "exit_requested") {
+          closing = true;
+          setDeparture({ kind: "exit", message: "游戏通过 exit_requested 事件请求退出" });
+        }
+        if (message.type === "game:jsapi") {
+          const { requestId, payload: { method, params } } = message;
+          const response = { type: "host:jsapiResponse", requestId } as const;
+          const code = method !== JSAPI_UI_REQUEST_EXIT ? "METHOD_NOT_FOUND"
+            : params && Reflect.ownKeys(params).length ? "INVALID_PARAMS" : null;
+          if (code) {
+            send(port1, { ...response, ok: false, error: { code, message: jsapiErrors[code] } });
+            return;
+          }
+          send(port1, { ...response, ok: true, data: { outcome: "closed" } });
+          closing = true;
+          departureTimer = window.setTimeout(() => {
+            setDeparture({ kind: "exit", message: "游戏通过 JSAPI 请求退出" });
+          }, 120);
         }
         if (message.type === "game:submit") {
           const { requestId, payload } = message;
@@ -333,6 +372,9 @@ function SandboxStage({ config, origin }: { config: SandboxConfig; origin: strin
   return (
     <div className="admin-minigame-sandbox" ref={stage} tabIndex={-1}>
       <Alert type="info" showIcon message="协议试玩沙箱（preview 模式）· 仅模拟判题与冷却，不写入业务数据、不传管理员凭据。" />
+      {config.judgeMode === "answer" && config.acceptedAnswers.length === 0 && (
+        <Alert type="info" showIcon message="当前试玩未配置机关答案。请在题库配置答案后验收机关判题。" />
+      )}
       <div className="admin-minigame-columns">
         <section className="admin-minigame-stage" aria-label="游戏舞台">
           <div className="admin-minigame-toolbar">
@@ -391,6 +433,7 @@ function SandboxStage({ config, origin }: { config: SandboxConfig; origin: strin
               <>
                 <Tag color={capabilities.inGameCooldown ? "blue" : "default"}>inGameCooldown · {capabilities.inGameCooldown ? "游戏内冷却" : "宿主倒计时"}</Tag>
                 <Tag color={capabilities.inGameRetry ? "blue" : "default"}>inGameRetry · {capabilities.inGameRetry ? "支持游戏内重试" : "未声明游戏内重试"}</Tag>
+                <Tag color={capabilities.customExit ? "blue" : "default"}>customExit · {capabilities.customExit ? "游戏自绘退出" : "宿主退出"}</Tag>
               </>
             ) : <Typography.Text type="secondary">等待游戏声明能力</Typography.Text>}
           </div>

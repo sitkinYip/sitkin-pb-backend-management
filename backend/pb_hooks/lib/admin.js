@@ -8,6 +8,7 @@ const extras = require(`${__hooks}/lib/extra-config.js`);
 const titles = require(`${__hooks}/lib/player-titles.js`);
 const invitations = require(`${__hooks}/lib/invitations.js`);
 const minigames = require(`${__hooks}/lib/minigames.js`);
+const minigameLibrary = require(`${__hooks}/lib/minigame-library.js`);
 function playerDto(app, row, titleRows) {
   return { ...game.me(app, row, titleRows), status: row.getString("status") };
 }
@@ -130,6 +131,7 @@ function catalog(e) {
       playerTitles: titles.available(e.app),
       extraConfig: extras.available(e.app),
       minigameQuestions: minigames.available(e.app),
+      minigameLibrary: minigameLibrary.available(e.app),
     },
     players: db
       .all(e.app, "game_players")

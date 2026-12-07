@@ -240,6 +240,8 @@ test(
                 "game_invitations",
                 "game_question_minigames",
                 "game_minigame_attempts",
+                "game_minigames",
+                "game_minigame_releases",
               ].includes(row.name),
           ),
           expected,
@@ -266,6 +268,8 @@ test(
           "game_invitations",
           "game_question_minigames",
           "game_minigame_attempts",
+          "game_minigames",
+          "game_minigame_releases",
         ]) {
           const collection = afterSchema.find((row) => row.name === name);
           assert(collection);

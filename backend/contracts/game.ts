@@ -314,6 +314,97 @@ export interface AdminQuestion extends GameQuestion {
   commonClueCount: number;
   usage?: AdminQuestionUsage;
 }
+export interface AdminMinigameReference {
+  questionId: string;
+  title: string;
+  status: AdminQuestion["status"];
+  revision: number;
+}
+export interface AdminMinigameRelease {
+  id: string;
+  minigame: string;
+  slug: string;
+  versionHash: string;
+  entryUrl: string;
+  manifestUrl: string;
+  protocolVersion: number;
+  fileCount: number;
+  totalBytes: number;
+  publishedAt: string;
+  releaseNotes: string;
+  status: "active" | "deprecated";
+  createdBy: string;
+  created: string;
+  updated: string;
+  isLatest: boolean;
+  references: AdminMinigameReference[];
+  referenceCount: number;
+  onlineReferenceCount: number;
+}
+interface MinigameLibraryDefaults {
+  defaultJudgeMode: GameMinigameJudgeMode;
+  defaultMinScore: number | null;
+  defaultMinDurationMs: number;
+  defaultBgmPolicy: GameMinigameBgmPolicy;
+  defaultOrientation: GameMinigameOrientation;
+  defaultAllowReplay: boolean;
+  defaultActionLabel: string;
+  defaultGameConfig: Record<string, unknown>;
+}
+export interface AdminMinigameEntry extends MinigameLibraryDefaults {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  status: "active" | "archived";
+  latestVersionHash: string;
+  createdBy: string;
+  created: string;
+  updated: string;
+  referenceCount: number;
+  onlineReferenceCount: number;
+  releases: AdminMinigameRelease[];
+}
+export interface AdminMinigameLibrary {
+  items: AdminMinigameEntry[];
+}
+export interface AdminMinigameReleaseRegisterInput {
+  requestId: string;
+  entryUrl: string;
+  name?: string;
+  description?: string;
+  releaseNotes?: string;
+  protocolVersion?: number;
+  fileCount?: number;
+  totalBytes?: number;
+  publishedAt?: string | null;
+  setAsLatest?: boolean;
+  defaults?: Partial<MinigameLibraryDefaults>;
+}
+export interface AdminMinigameUpdateInput extends Partial<MinigameLibraryDefaults> {
+  requestId: string;
+  name?: string;
+  description?: string;
+  status?: AdminMinigameEntry["status"];
+  latestVersionHash?: string;
+}
+export interface AdminMinigameReleaseUpdateInput {
+  requestId: string;
+  releaseNotes?: string;
+  status?: AdminMinigameRelease["status"];
+  setAsLatest?: boolean;
+}
+export interface AdminMinigameReleaseUpdateResult {
+  minigame: AdminMinigameEntry;
+  release: AdminMinigameRelease;
+}
+export interface AdminMinigameReleaseRegisterResult extends AdminMinigameReleaseUpdateResult {
+  existed: boolean;
+}
+export interface AdminMinigameReleaseDeleteResult {
+  id: string;
+  minigame: AdminMinigameEntry;
+}
 export interface AdminQuestionClue {
   id: string;
   question: string;
@@ -501,6 +592,7 @@ export interface AdminCatalog {
     playerTitles: boolean;
     extraConfig: boolean;
     minigameQuestions?: boolean;
+    minigameLibrary?: boolean;
   };
   players: (GamePlayer & { status: "active" | "disabled" })[];
   ranks: GameRank[];

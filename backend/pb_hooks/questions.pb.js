@@ -36,6 +36,18 @@ routerAdd(
   $apis.requireAuth("game_players", "game_admins"),
 );
 
+routerAdd(
+  "DELETE",
+  "/api/questions/v1/admin/minigames/releases/{id}",
+  (e) => {
+    const api = require(`${__hooks}/lib/api.js`);
+    return api.respond(e, () =>
+      api.handle(e, `admin/minigames/releases/${e.request.pathValue("id")}`),
+    );
+  },
+  $apis.requireAuth("game_players", "game_admins"),
+);
+
 for (const method of ["GET", "POST", "PATCH", "PUT"]) {
   routerAdd(
     method,

@@ -12,6 +12,7 @@ const journeySubscription = require(`${__hooks}/lib/push-journey-subscription.js
 const progressWatches = require(`${__hooks}/lib/progress-watches.js`);
 const mailboxArchive = require(`${__hooks}/lib/mailbox-archive.js`);
 const invitations = require(`${__hooks}/lib/invitations.js`);
+const minigameLibrary = require(`${__hooks}/lib/minigame-library.js`);
 function readBody(e) {
   return JSON.parse(JSON.stringify(e.requestInfo().body || {}));
 }
@@ -338,7 +339,7 @@ function handle(e, explicitPath) {
     method = e.request.method;
   if (parts[0] === "admin" && parts[1] === "invitations")
     return admin.handleInvitations(e, parts.slice(2));
-  const body = method === "GET" ? {} : readBody(e);
+  const body = method === "GET" || method === "DELETE" ? {} : readBody(e);
   if (path === "me" && method === "GET")
     return game.me(e.app, db.actor(e.app, e, false, true));
   if (path === "me/profile" && method === "PATCH") return profile(e, body);
@@ -481,6 +482,16 @@ function handle(e, explicitPath) {
     )
       return admin.archive(e, `game_${parts[1]}`, parts[2], body);
     if (path === "admin/catalog" && method === "GET") return admin.catalog(e);
+    if (parts[1] === "minigames") {
+      if (parts.length === 2 && method === "GET") return minigameLibrary.list(e);
+      if (parts.length === 4 && parts[2] === "releases") {
+        if (method === "PATCH") return minigameLibrary.updateRelease(e, parts[3], body);
+        if (method === "DELETE") return minigameLibrary.deleteRelease(e, parts[3]);
+      }
+      if (parts.length === 3 && parts[2] === "releases" && method === "POST")
+        return minigameLibrary.registerRelease(e, body);
+      if (parts.length === 3 && method === "PATCH") return minigameLibrary.updateMinigame(e, parts[2], body);
+    }
     if (path === "admin/players" && method === "POST")
       return admin.createPlayer(e, body);
     if (

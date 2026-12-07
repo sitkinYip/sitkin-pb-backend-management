@@ -53,6 +53,8 @@ verifier `additive-empty-collections-v1` 仍只支持没有新迁移，或只新
 
 2026-11-19 增加专属 verifier `personal-journey-context-v1`，仅接受 `1795075320_push_personal_journey_notices.js`。它只允许 `game_push_notice_contexts.session.required` 从 true 改 false、末尾新增指定的 required 单选 `kind`（值及顺序为 `session`、`account`），并把全部历史行的 `kind` 回填为 `session`；集合生成的 `updated` 时间允许正常前进，其余字段、规则、索引及集合元数据不变。SQLite CREATE TABLE 必须是原语句精确追加该列；原三列的类型、顺序和所有行的全字段投影摘要必须不变。其他业务表、系统表、schema object、集合及历史迁移账本仍沿用严格不变校验，不是通用字段更新或数据回填豁免。对应 `allowed-delta.personal-journey.json` 的三个新增对象数组为空，`contextEvolution` 必须等于固定常量。恢复演练与正式迁移仍分别验证；switch 后新建的 account 来信属于正常业务行变化，不再用停服行摘要锁住在线库。
 
+2026-12-07 增加专属 verifier `minigame-questions-v1`，仅接受 `1796380000_minigame_questions.js`。它仅允许新增 `game_question_minigames`、`game_minigame_attempts` 两个私有空集合及其 7 个固定 SQLite schema object，同时将 `game_questions.kind` 枚举从 `["text", "choice"]` 追加为 `["text", "choice", "minigame"]` 并在 `game_answer_submissions` 末尾追加可选 JSON 字段 `meta`（`maxSize: 32768`, `required: false`，SQLite 精确追加 `"meta" JSON DEFAULT NULL`）。两张既有集合的其余字段、规则、索引与全部既有业务行保持不变，`sqlite_stat1` 仅允许 `_collections`、`game_questions`、`game_answer_submissions` 既有索引统计随 `app.save` 刷新（禁止删除统计行或修改其他表统计），且迁移后及激活前两张新表均为 0 行、`game_questions` 中无 `kind='minigame'` 记录。
+
 已启用正式 Push 的源环境可填写 `production.pushRuntime`，包含固定 profile、既有 `projectId`、`secretHostPath`、`secretContainerPath` 和 `recordedComposeSha256`。三个 profile 都保留 `ENABLED=1`、`TEST_MODE=0` 和既有项目与配置文件变量。
 
 | Profile | `STARWARD_PUSH_SUBSCRIPTION_APPROVED` | `STARWARD_PUSH_PROGRESS_APPROVED` |

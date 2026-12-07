@@ -1,5 +1,18 @@
 # 当前生产状态
 
+2026-12-07 10:47:21 +08:00，H5 互动小游戏后端 `minigame-questions-r2-20261207` 进入 `recorded` revision 15。10:47:48–10:48:23 的只读复核通过，根发布材料校验一致，无未决发布操作或阻塞。 [H5 小游戏后端发布记录](minigame-questions-deployment-20261207.md)
+
+| 组件 | 当前状态 |
+| --- | --- |
+| PocketBase | `questions-pocketbase:0.40.1-minigame-questions-r2-20261207-amd64`（config digest `sha256:dcf3bafa93672791030a5a66d89b9d4a15a095683831c262a22cc70d33d4683b`），新增 H5 小游戏题型配置、开局签票与判题接口，兼容既有普通题 |
+| 数据库 | `1796380000_minigame_questions.js` 入账一次。22 条迁移账本、47 个集合、52 张表；私有 `game_question_minigames`、`game_minigame_attempts`、`kind='minigame'` 题目与非空 `meta` 提交均为 0 行 |
+| 运行状态 | 同一目标容器健康且零重启，连续健康探针均退出 0。HTTPS 健康 200，11 项既有匿名边界与新 `/minigame/start` 匿名 POST 均为 401，不存在邀请短码为 404 + `Cache-Control: no-store` |
+| 正式 Push | 沿用 `harmony-push-production-v3` 及专用只读密钥挂载 |
+| 管理端与玩家端 | 本次生产闸门仅发布 PocketBase 后端（保持休眠）。管理端、Web 玩家端（`questions-web`）及鸿蒙原生端（`starward_hm`）按各自发布/审核流程独立验收 |
+| 小游戏功能激活 | 当前处于完全休眠态；待鸿蒙原生真机隔离预览验证并过审后，再经独立业务写入授权创建并向正式场次开放小游戏题型 |
+
+## 2026-12-03 短链邀请函历史快照
+
 2026-12-03 17:52:18 +08:00，短链邀请函后端 `game-invitations-20261203` 进入 `recorded` revision 15。17:53:03 的只读复核通过，根发布材料校验一致，无未决发布操作。 [短链邀请函发布记录](game-invitations-deployment-20261203.md)
 
 | 组件 | 当前状态 |

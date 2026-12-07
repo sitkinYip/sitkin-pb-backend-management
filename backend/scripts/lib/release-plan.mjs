@@ -11,6 +11,37 @@ export const CONTEXT_EVOLUTION = Object.freeze({
   collection: "game_push_notice_contexts", sessionRequired: false,
   kindValues: ["session", "account"], legacyKind: "session",
 });
+export const MINIGAME_VERIFIER = "minigame-questions-v1";
+export const MINIGAME_MIGRATION = "1796380000_minigame_questions.js";
+export const MINIGAME_EVOLUTION = Object.freeze({
+  questionsCollection: "game_questions",
+  questionKindBefore: ["text", "choice"],
+  questionKindAfter: ["text", "choice", "minigame"],
+  submissionsCollection: "game_answer_submissions",
+  submissionMetaField: {
+    name: "meta",
+    type: "json",
+    maxSize: 32768,
+    required: false,
+  },
+});
+export const MINIGAME_NEW_COLLECTIONS = Object.freeze([
+  { name: "game_minigame_attempts", requirePrivate: true },
+  { name: "game_question_minigames", requirePrivate: true },
+]);
+export const MINIGAME_NEW_SCHEMA_OBJECTS = Object.freeze([
+  { type: "index", name: "idx_game_minigame_attempts_scope", table: "game_minigame_attempts" },
+  { type: "index", name: "idx_game_minigame_attempts_token", table: "game_minigame_attempts" },
+  { type: "index", name: "idx_game_question_minigames_question", table: "game_question_minigames" },
+  { type: "index", name: "sqlite_autoindex_game_minigame_attempts_1", table: "game_minigame_attempts" },
+  { type: "index", name: "sqlite_autoindex_game_question_minigames_1", table: "game_question_minigames" },
+  { type: "table", name: "game_minigame_attempts", table: "game_minigame_attempts" },
+  { type: "table", name: "game_question_minigames", table: "game_question_minigames" },
+]);
+export const MINIGAME_EMPTY_TABLES = Object.freeze([
+  "game_minigame_attempts",
+  "game_question_minigames",
+]);
 export const MIN_HEALTH_TIMEOUT_SECONDS = 90;
 
 const RELEASE_PLAN_KEYS = [
@@ -356,11 +387,14 @@ function validateMigration(value, source) {
   if (!["required", "none"].includes(value.mode))
     fail("plan.migration.mode", "must be required or none");
   migrationFiles(value.newFiles, "plan.migration.newFiles");
-  if (![RELEASE_VERIFIER, CONTEXT_VERIFIER].includes(value.verifier))
+  if (![RELEASE_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER].includes(value.verifier))
     fail("plan.migration.verifier", "unsupported verifier");
   if (value.verifier === CONTEXT_VERIFIER &&
       (value.mode !== "required" || JSON.stringify(value.newFiles) !== JSON.stringify([CONTEXT_MIGRATION])))
     fail("plan.migration", "context evolution supports only the reviewed single migration");
+  if (value.verifier === MINIGAME_VERIFIER &&
+      (value.mode !== "required" || JSON.stringify(value.newFiles) !== JSON.stringify([MINIGAME_MIGRATION])))
+    fail("plan.migration", "minigame evolution supports only the reviewed single migration");
   if (value.mode === "required" && !value.newFiles.length)
     fail("plan.migration.newFiles", "a required migration needs at least one new file");
   if (value.mode === "none" && value.newFiles.length)
@@ -454,10 +488,15 @@ export function validateReleasePlan(value, options = {}) {
 }
 
 export function validateAllowedDelta(value, plan) {
-  exactKeys(value, [...ALLOWED_DELTA_KEYS, ...(value.verifier === CONTEXT_VERIFIER ? ["contextEvolution"] : [])], "allowedDelta");
+  const extraKeys = value.verifier === CONTEXT_VERIFIER
+    ? ["contextEvolution"]
+    : value.verifier === MINIGAME_VERIFIER
+      ? ["minigameEvolution"]
+      : [];
+  exactKeys(value, [...ALLOWED_DELTA_KEYS, ...extraKeys], "allowedDelta");
   if (value.schemaVersion !== ALLOWED_DELTA_SCHEMA_VERSION)
     fail("allowedDelta.schemaVersion", `must be ${ALLOWED_DELTA_SCHEMA_VERSION}`);
-  if (![RELEASE_VERIFIER, CONTEXT_VERIFIER].includes(value.verifier))
+  if (![RELEASE_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER].includes(value.verifier))
     fail("allowedDelta.verifier", "unsupported verifier");
   if (value.verifier === CONTEXT_VERIFIER) {
     exactKeys(value.contextEvolution, Object.keys(CONTEXT_EVOLUTION), "allowedDelta.contextEvolution");
@@ -465,6 +504,15 @@ export function validateAllowedDelta(value, plan) {
         JSON.stringify(value.newMigrationFiles) !== JSON.stringify([CONTEXT_MIGRATION]) ||
         [value.newCollections, value.newSchemaObjects, value.emptyTables].some((items) => !Array.isArray(items) || items.length))
       fail("allowedDelta", "context evolution cannot permit any other schema, collection or migration change");
+  }
+  if (value.verifier === MINIGAME_VERIFIER) {
+    exactKeys(value.minigameEvolution, Object.keys(MINIGAME_EVOLUTION), "allowedDelta.minigameEvolution");
+    if (canonicalJson(value.minigameEvolution) !== canonicalJson(MINIGAME_EVOLUTION) ||
+        JSON.stringify(value.newMigrationFiles) !== JSON.stringify([MINIGAME_MIGRATION]) ||
+        canonicalJson(value.newCollections) !== canonicalJson(MINIGAME_NEW_COLLECTIONS) ||
+        canonicalJson(value.newSchemaObjects) !== canonicalJson(MINIGAME_NEW_SCHEMA_OBJECTS) ||
+        canonicalJson(value.emptyTables) !== canonicalJson(MINIGAME_EMPTY_TABLES))
+      fail("allowedDelta", "minigame evolution cannot permit any other schema, collection or migration change");
   }
   const newMigrationFiles = migrationFiles(
     value.newMigrationFiles,

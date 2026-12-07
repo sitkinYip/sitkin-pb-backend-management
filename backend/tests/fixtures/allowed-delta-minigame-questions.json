@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "verifier": "minigame-questions-v1",
+  "newMigrationFiles": ["1796380000_minigame_questions.js"],
+  "newCollections": [
+    { "name": "game_minigame_attempts", "requirePrivate": true },
+    { "name": "game_question_minigames", "requirePrivate": true }
+  ],
+  "newSchemaObjects": [
+    { "type": "index", "name": "idx_game_minigame_attempts_scope", "table": "game_minigame_attempts" },
+    { "type": "index", "name": "idx_game_minigame_attempts_token", "table": "game_minigame_attempts" },
+    { "type": "index", "name": "idx_game_question_minigames_question", "table": "game_question_minigames" },
+    { "type": "index", "name": "sqlite_autoindex_game_minigame_attempts_1", "table": "game_minigame_attempts" },
+    { "type": "index", "name": "sqlite_autoindex_game_question_minigames_1", "table": "game_question_minigames" },
+    { "type": "table", "name": "game_minigame_attempts", "table": "game_minigame_attempts" },
+    { "type": "table", "name": "game_question_minigames", "table": "game_question_minigames" }
+  ],
+  "emptyTables": ["game_minigame_attempts", "game_question_minigames"],
+  "minigameEvolution": {
+    "questionsCollection": "game_questions",
+    "questionKindBefore": ["text", "choice"],
+    "questionKindAfter": ["text", "choice", "minigame"],
+    "submissionsCollection": "game_answer_submissions",
+    "submissionMetaField": {
+      "name": "meta",
+      "type": "json",
+      "maxSize": 32768,
+      "required": false
+    }
+  }
+}

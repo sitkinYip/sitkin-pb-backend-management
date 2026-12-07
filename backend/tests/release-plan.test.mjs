@@ -393,3 +393,80 @@ test("context release accepts only the frozen single migration and the existing 
     (d) => d.emptyTables.push("game_players"),
   ]) { const invalid = structuredClone(contextDelta); mutate(invalid); assert.throws(() => validateAllowedDelta(invalid, plan)); }
 });
+
+const minigameDelta = {
+  schemaVersion: 1,
+  verifier: "minigame-questions-v1",
+  newMigrationFiles: ["1796380000_minigame_questions.js"],
+  newCollections: [
+    { name: "game_minigame_attempts", requirePrivate: true },
+    { name: "game_question_minigames", requirePrivate: true },
+  ],
+  newSchemaObjects: [
+    { type: "index", name: "idx_game_minigame_attempts_scope", table: "game_minigame_attempts" },
+    { type: "index", name: "idx_game_minigame_attempts_token", table: "game_minigame_attempts" },
+    { type: "index", name: "idx_game_question_minigames_question", table: "game_question_minigames" },
+    { type: "index", name: "sqlite_autoindex_game_minigame_attempts_1", table: "game_minigame_attempts" },
+    { type: "index", name: "sqlite_autoindex_game_question_minigames_1", table: "game_question_minigames" },
+    { type: "table", name: "game_minigame_attempts", table: "game_minigame_attempts" },
+    { type: "table", name: "game_question_minigames", table: "game_question_minigames" },
+  ],
+  emptyTables: ["game_minigame_attempts", "game_question_minigames"],
+  minigameEvolution: {
+    questionsCollection: "game_questions",
+    questionKindBefore: ["text", "choice"],
+    questionKindAfter: ["text", "choice", "minigame"],
+    submissionsCollection: "game_answer_submissions",
+    submissionMetaField: { name: "meta", type: "json", maxSize: 32768, required: false },
+  },
+};
+
+test("minigame release verifier accepts only the frozen migration, private tables and schema evolution", () => {
+  const plan = planFixture();
+  plan.production.pushRuntime = structuredClone(pushRuntime);
+  plan.migration = { mode: "required", newFiles: minigameDelta.newMigrationFiles, verifier: minigameDelta.verifier };
+  assert.deepEqual(validateReleasePlan(plan), plan);
+  assert.deepEqual(validateAllowedDelta(minigameDelta, plan), minigameDelta);
+  for (const mutate of [
+    (p) => p.migration.newFiles.push("1796380060_extra.js"),
+    (p) => (p.migration.mode = "none"),
+  ]) {
+    const invalid = structuredClone(plan);
+    mutate(invalid);
+    assert.throws(() => validateReleasePlan(invalid));
+  }
+  for (const mutate of [
+    (d) => d.minigameEvolution.questionKindAfter.reverse(),
+    (d) => (d.minigameEvolution.submissionMetaField.required = true),
+    (d) => (d.minigameEvolution.submissionMetaField.maxSize = 65536),
+    (d) => (d.minigameEvolution.other = true),
+    (d) => d.newCollections.push({ name: "unreviewed", requirePrivate: true }),
+    (d) => d.emptyTables.pop(),
+  ]) {
+    const invalid = structuredClone(minigameDelta);
+    mutate(invalid);
+    assert.throws(() => validateAllowedDelta(invalid, plan));
+  }
+  const pyCheck = spawnSync("python3", ["-c", `
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("runner", sys.argv[1])
+runner = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(runner)
+payload = json.load(sys.stdin)
+runner._validate_input_plan(payload["plan"], expected_status="pending")
+runner._validate_delta(payload["delta"], payload["plan"])
+bad = json.loads(json.dumps(payload["delta"]))
+bad["minigameEvolution"]["submissionMetaField"]["maxSize"] = 1024
+try:
+    runner._validate_delta(bad, payload["plan"])
+except runner.ReleaseError as err:
+    assert err.code == "invalid_schema", err.code
+else:
+    raise AssertionError("mutated minigame delta accepted")
+`, path.resolve(import.meta.dirname, "../deploy/1panel/release-runner.py")], {
+    encoding: "utf8",
+    input: JSON.stringify({ plan, delta: minigameDelta }),
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+  });
+  assert.equal(pyCheck.status, 0, pyCheck.stderr);
+});

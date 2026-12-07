@@ -56,6 +56,31 @@ CONTEXT_MIGRATION = "1795075320_push_personal_journey_notices.js"
 CONTEXT_TABLE = "game_push_notice_contexts"
 CONTEXT_EVOLUTION = {"collection": CONTEXT_TABLE, "sessionRequired": False,
                      "kindValues": ["session", "account"], "legacyKind": "session"}
+MINIGAME_VERIFIER = "minigame-questions-v1"
+MINIGAME_MIGRATION = "1796380000_minigame_questions.js"
+MINIGAME_QUESTIONS_TABLE = "game_questions"
+MINIGAME_SUBMISSIONS_TABLE = "game_answer_submissions"
+MINIGAME_EVOLUTION = {
+    "questionsCollection": MINIGAME_QUESTIONS_TABLE,
+    "questionKindBefore": ["text", "choice"],
+    "questionKindAfter": ["text", "choice", "minigame"],
+    "submissionsCollection": MINIGAME_SUBMISSIONS_TABLE,
+    "submissionMetaField": {"name": "meta", "type": "json", "maxSize": 32768, "required": False},
+}
+MINIGAME_NEW_COLLECTIONS = [
+    {"name": "game_minigame_attempts", "requirePrivate": True},
+    {"name": "game_question_minigames", "requirePrivate": True},
+]
+MINIGAME_NEW_SCHEMA_OBJECTS = [
+    {"type": "index", "name": "idx_game_minigame_attempts_scope", "table": "game_minigame_attempts"},
+    {"type": "index", "name": "idx_game_minigame_attempts_token", "table": "game_minigame_attempts"},
+    {"type": "index", "name": "idx_game_question_minigames_question", "table": "game_question_minigames"},
+    {"type": "index", "name": "sqlite_autoindex_game_minigame_attempts_1", "table": "game_minigame_attempts"},
+    {"type": "index", "name": "sqlite_autoindex_game_question_minigames_1", "table": "game_question_minigames"},
+    {"type": "table", "name": "game_minigame_attempts", "table": "game_minigame_attempts"},
+    {"type": "table", "name": "game_question_minigames", "table": "game_question_minigames"},
+]
+MINIGAME_EMPTY_TABLES = ["game_minigame_attempts", "game_question_minigames"]
 PUSH_SECRET_HOST = "/opt/1panel/secrets/questions-game-v1/starward-harmony-push.json"
 PUSH_SECRET_CONTAINER = "/run/secrets/starward-harmony-push.json"
 # Profiles preserve a previously reviewed runtime; they never activate Push.
@@ -504,9 +529,11 @@ def _validate_input_plan(plan, expected_status="pending"):
     _require_exact_keys(migration, ("mode", "newFiles", "verifier"), "plan.migration")
     _require(migration["mode"] in ("required", "none"), "invalid_schema", "Migration mode is invalid.")
     new_files = _require_string_list(migration["newFiles"], "plan.migration.newFiles", _migration_name)
-    _require(migration["verifier"] in (DELTA_VERIFIER, CONTEXT_VERIFIER), "invalid_schema", "Migration verifier is unsupported.")
+    _require(migration["verifier"] in (DELTA_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER), "invalid_schema", "Migration verifier is unsupported.")
     if migration["verifier"] == CONTEXT_VERIFIER:
         _require(migration["mode"] == "required" and new_files == [CONTEXT_MIGRATION], "invalid_schema", "Context evolution supports only its reviewed migration.")
+    if migration["verifier"] == MINIGAME_VERIFIER:
+        _require(migration["mode"] == "required" and new_files == [MINIGAME_MIGRATION], "invalid_schema", "Minigame evolution supports only its reviewed migration.")
     if migration["mode"] == "required":
         _require(bool(new_files), "invalid_schema", "Required migration mode needs newFiles.")
     else:
@@ -668,6 +695,13 @@ def _validate_frozen_plan(plan):
 
 
 def _validate_delta(delta, plan):
+    extra_keys = (
+        ("contextEvolution",)
+        if delta.get("verifier") == CONTEXT_VERIFIER
+        else ("minigameEvolution",)
+        if delta.get("verifier") == MINIGAME_VERIFIER
+        else ()
+    )
     _require_exact_keys(
         delta,
         (
@@ -677,16 +711,23 @@ def _validate_delta(delta, plan):
             "newCollections",
             "newSchemaObjects",
             "emptyTables",
-        ) + (("contextEvolution",) if delta.get("verifier") == CONTEXT_VERIFIER else ()),
+        ) + extra_keys,
         "allowed-delta",
     )
     _require(delta["schemaVersion"] == DELTA_SCHEMA, "invalid_schema", "Allowed delta schemaVersion must be 1.")
-    _require(delta["verifier"] in (DELTA_VERIFIER, CONTEXT_VERIFIER) and delta["verifier"] == plan["migration"]["verifier"], "invalid_schema", "Allowed delta verifier is unsupported or mismatched.")
+    _require(delta["verifier"] in (DELTA_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER) and delta["verifier"] == plan["migration"]["verifier"], "invalid_schema", "Allowed delta verifier is unsupported or mismatched.")
     if delta["verifier"] == CONTEXT_VERIFIER:
         _require(_canonical_bytes(delta["contextEvolution"]) == _canonical_bytes(CONTEXT_EVOLUTION)
                  and delta["newMigrationFiles"] == [CONTEXT_MIGRATION]
                  and delta["newCollections"] == [] and delta["newSchemaObjects"] == [] and delta["emptyTables"] == [],
                  "invalid_schema", "Context evolution cannot permit any additional schema or migration change.")
+    if delta["verifier"] == MINIGAME_VERIFIER:
+        _require(_canonical_bytes(delta["minigameEvolution"]) == _canonical_bytes(MINIGAME_EVOLUTION)
+                 and delta["newMigrationFiles"] == [MINIGAME_MIGRATION]
+                 and _canonical_bytes(delta["newCollections"]) == _canonical_bytes(MINIGAME_NEW_COLLECTIONS)
+                 and _canonical_bytes(delta["newSchemaObjects"]) == _canonical_bytes(MINIGAME_NEW_SCHEMA_OBJECTS)
+                 and _canonical_bytes(delta["emptyTables"]) == _canonical_bytes(MINIGAME_EMPTY_TABLES),
+                 "invalid_schema", "Minigame evolution cannot permit any additional schema or migration change.")
     new_files = _require_string_list(delta["newMigrationFiles"], "allowed-delta.newMigrationFiles", _migration_name)
     _require(new_files == plan["migration"]["newFiles"], "invalid_schema", "Allowed delta migrations do not match the plan.")
     _require(isinstance(delta["newCollections"], list), "invalid_schema", "allowed-delta.newCollections must be an array.")
@@ -1497,6 +1538,83 @@ def _context_evolution_summary(connection, table_names):
         connection.row_factory = None
 
 
+def _minigame_evolution_summary(connection, table_names):
+    """Hash only reviewed minigame schema projections; never expose question or submission payloads."""
+    if MINIGAME_QUESTIONS_TABLE not in table_names or MINIGAME_SUBMISSIONS_TABLE not in table_names:
+        return None
+    connection.row_factory = sqlite3.Row
+    try:
+        q_row = connection.execute("SELECT * FROM _collections WHERE name=?", (MINIGAME_QUESTIONS_TABLE,)).fetchone()
+        s_row = connection.execute("SELECT * FROM _collections WHERE name=?", (MINIGAME_SUBMISSIONS_TABLE,)).fetchone()
+        _require(q_row is not None and s_row is not None, "sqlite_schema_error", "Minigame target collection metadata is missing.")
+        q_collection = dict(q_row)
+        q_fields = _json_loads_strict(q_collection["fields"])
+        kinds = [field for field in q_fields if field.get("name") == "kind"]
+        _require(len(kinds) == 1, "sqlite_schema_error", "Question kind field identity is ambiguous.")
+        kind = kinds[0]
+        kind_values = kind.get("values")
+        has_minigame_kind = kind_values == ["text", "choice", "minigame"]
+        valid_question_fields = (
+            kind.get("type") == "select"
+            and kind.get("maxSelect") == 1
+            and kind.get("required") is True
+            and kind.get("hidden") is False
+            and kind.get("system") is False
+            and isinstance(kind.get("id"), str)
+            and bool(kind.get("id"))
+            and kind_values in (["text", "choice"], ["text", "choice", "minigame"])
+        )
+        normalized_q_fields = copy.deepcopy(q_fields)
+        for field in normalized_q_fields:
+            if field.get("name") == "kind":
+                field["values"] = ["text", "choice"]
+        q_collection["fields"] = normalized_q_fields
+        q_updated = q_collection.pop("updated")
+        minigame_question_count = connection.execute(
+            "SELECT COUNT(*) FROM game_questions WHERE kind='minigame'"
+        ).fetchone()[0]
+
+        s_collection = dict(s_row)
+        s_fields = _json_loads_strict(s_collection["fields"])
+        metas = [field for field in s_fields if field.get("name") == "meta"]
+        _require(len(metas) <= 1, "sqlite_schema_error", "Submission meta field identity is ambiguous.")
+        meta = metas[0] if metas else None
+        if meta is not None:
+            expected_meta = {
+                "help": "", "hidden": False, "id": "json3622966325", "maxSize": 32768,
+                "name": "meta", "presentable": False, "required": False, "system": False, "type": "json",
+            }
+            valid_submission_fields = meta == expected_meta and s_fields[-1] == meta
+        else:
+            valid_submission_fields = True
+        s_collection["fields"] = [copy.deepcopy(field) for field in s_fields if field.get("name") != "meta"]
+        s_updated = s_collection.pop("updated")
+        sub_sql = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (MINIGAME_SUBMISSIONS_TABLE,)
+        ).fetchone()[0]
+        sub_columns = [list(item) for item in connection.execute("PRAGMA table_info(%s)" % _quote_identifier(MINIGAME_SUBMISSIONS_TABLE))]
+        non_null_meta = connection.execute(
+            "SELECT COUNT(*) FROM game_answer_submissions WHERE meta IS NOT NULL"
+        ).fetchone()[0] if meta is not None else 0
+        return {
+            "hasMinigameKind": has_minigame_kind,
+            "validQuestionFields": valid_question_fields,
+            "normalizedQuestionsCollectionSha256": _sha256_json(q_collection),
+            "questionsUpdated": q_updated,
+            "minigameQuestionCount": minigame_question_count,
+            "hasMeta": meta is not None,
+            "validSubmissionFields": valid_submission_fields,
+            "normalizedSubmissionsCollectionSha256": _sha256_json(s_collection),
+            "submissionsUpdated": s_updated,
+            "submissionColumnInfo": sub_columns,
+            "legacySubmissionRows": _table_digest(connection, MINIGAME_SUBMISSIONS_TABLE, ("meta",)),
+            "nonNullMetaCount": non_null_meta,
+            "expectedAddedMetaSqlSha256": _sha256_bytes((sub_sql[:-1] + ', "meta" JSON DEFAULT NULL)').encode("utf-8")) if meta is None and sub_sql.endswith(")") else None,
+        }
+    finally:
+        connection.row_factory = None
+
+
 def _sqlite_summary(database_path):
     _require(os.path.isfile(database_path) and not os.path.islink(database_path), "database_missing", "The PocketBase database file is missing or unsafe.")
     uri = "file:%s?mode=ro" % urllib.parse.quote(os.path.abspath(database_path), safe="/")
@@ -1545,6 +1663,7 @@ def _sqlite_summary(database_path):
             "collections": _collection_summaries(connection),
             "sqliteStat1": _sqlite_stat1_summaries(connection, table_names),
             "contextEvolution": _context_evolution_summary(connection, table_names),
+            "minigameEvolution": _minigame_evolution_summary(connection, table_names),
         }
         result["summarySha256"] = _sha256_json(result)
         return result
@@ -3866,9 +3985,123 @@ def _validate_additive_delta(before, after, delta, planned_new_files):
     }
 
 
+def _validate_minigame_delta(before, after, delta, planned_new_files):
+    _require(
+        delta["verifier"] == MINIGAME_VERIFIER
+        and _canonical_bytes(delta.get("minigameEvolution")) == _canonical_bytes(MINIGAME_EVOLUTION)
+        and planned_new_files == [MINIGAME_MIGRATION]
+        and delta["newMigrationFiles"] == planned_new_files
+        and _canonical_bytes(delta["newCollections"]) == _canonical_bytes(MINIGAME_NEW_COLLECTIONS)
+        and _canonical_bytes(delta["newSchemaObjects"]) == _canonical_bytes(MINIGAME_NEW_SCHEMA_OBJECTS)
+        and _canonical_bytes(delta["emptyTables"]) == _canonical_bytes(MINIGAME_EMPTY_TABLES),
+        "delta_mismatch",
+        "Minigame evolution declaration differs from its fixed reviewed contract.",
+    )
+    old = before.get("minigameEvolution")
+    new = after.get("minigameEvolution")
+    _require(
+        isinstance(old, dict)
+        and isinstance(new, dict)
+        and old["hasMinigameKind"] is False
+        and new["hasMinigameKind"] is True
+        and old["validQuestionFields"] is True
+        and new["validQuestionFields"] is True
+        and old["hasMeta"] is False
+        and new["hasMeta"] is True
+        and old["validSubmissionFields"] is True
+        and new["validSubmissionFields"] is True,
+        "delta_mismatch",
+        "Minigame question/submission field definitions differ from the reviewed transition.",
+    )
+    _require(
+        old["normalizedQuestionsCollectionSha256"] == new["normalizedQuestionsCollectionSha256"]
+        and before["collections"][MINIGAME_QUESTIONS_TABLE]["private"] is True
+        and after["collections"][MINIGAME_QUESTIONS_TABLE]["private"] is True
+        and old["normalizedSubmissionsCollectionSha256"] == new["normalizedSubmissionsCollectionSha256"]
+        and before["collections"][MINIGAME_SUBMISSIONS_TABLE]["private"] is True
+        and after["collections"][MINIGAME_SUBMISSIONS_TABLE]["private"] is True,
+        "delta_mismatch",
+        "Existing collections changed outside the reviewed kind/meta evolution and updated timestamps.",
+    )
+    timestamp = r"^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$"
+    for key in ("questionsUpdated", "submissionsUpdated"):
+        _require(
+            isinstance(old[key], str)
+            and isinstance(new[key], str)
+            and bool(re.match(timestamp, old[key]))
+            and bool(re.match(timestamp, new[key]))
+            and new[key] >= old[key],
+            "delta_mismatch",
+            "Collection updated timestamp regressed or is invalid.",
+            {"field": key},
+        )
+    expected_meta_col = [len(old["submissionColumnInfo"]), "meta", "JSON", 0, "NULL", 0]
+    _require(
+        new["submissionColumnInfo"] == old["submissionColumnInfo"] + [expected_meta_col],
+        "delta_mismatch",
+        "Submission SQL columns differ outside the exact appended meta column.",
+    )
+    _require(
+        old["minigameQuestionCount"] == 0
+        and new["minigameQuestionCount"] == 0
+        and new["nonNullMetaCount"] == 0
+        and new["legacySubmissionRows"] == old["legacySubmissionRows"]
+        and old["legacySubmissionRows"] == before["tables"][MINIGAME_SUBMISSIONS_TABLE],
+        "delta_mismatch",
+        "Minigame migration changed legacy submission rows or introduced unexpected minigame data.",
+    )
+    normalized = copy.deepcopy(after)
+    old_sub_object = [item for item in before["schemaObjects"] if item["type"] == "table" and item["name"] == MINIGAME_SUBMISSIONS_TABLE]
+    new_sub_object = [item for item in normalized["schemaObjects"] if item["type"] == "table" and item["name"] == MINIGAME_SUBMISSIONS_TABLE]
+    _require(
+        len(old_sub_object) == len(new_sub_object) == 1
+        and new_sub_object[0]["sqlSha256"] == old["expectedAddedMetaSqlSha256"],
+        "delta_mismatch",
+        "Submission CREATE TABLE SQL differs from the exact reviewed append.",
+    )
+    new_sub_object[0]["sqlSha256"] = old_sub_object[0]["sqlSha256"]
+    normalized["tables"][MINIGAME_SUBMISSIONS_TABLE] = copy.deepcopy(before["tables"][MINIGAME_SUBMISSIONS_TABLE])
+    normalized["collections"][MINIGAME_QUESTIONS_TABLE] = copy.deepcopy(before["collections"][MINIGAME_QUESTIONS_TABLE])
+    normalized["collections"][MINIGAME_SUBMISSIONS_TABLE] = copy.deepcopy(before["collections"][MINIGAME_SUBMISSIONS_TABLE])
+    # PocketBase 在执行 app.save(questions / submissions) 以及新增集合时，
+    # 可能仅刷新 _collections、game_questions、game_answer_submissions 既有索引的 sqlite_stat1 统计值；
+    # 其余全部业务/系统表统计行、索引存在性与业务表行摘要仍保持严格不变。
+    allowed_stat_tables = (
+        "_collections",
+        MINIGAME_QUESTIONS_TABLE,
+        MINIGAME_SUBMISSIONS_TABLE,
+    )
+    before_allowed_stats = dict(
+        ((row["table"], row["index"]), row["statSha256"])
+        for row in before.get("sqliteStat1", [])
+        if row.get("table") in allowed_stat_tables
+    )
+    refreshed_stat_keys = []
+    for row in normalized.get("sqliteStat1", []):
+        key = (row.get("table"), row.get("index"))
+        if key in before_allowed_stats and row["statSha256"] != before_allowed_stats[key]:
+            refreshed_stat_keys.append({"table": key[0], "index": key[1]})
+            row["statSha256"] = before_allowed_stats[key]
+    refreshed_stat_keys.sort(
+        key=lambda item: (item["table"], "" if item["index"] is None else item["index"])
+    )
+    result = _validate_additive_delta(before, normalized, delta, planned_new_files)
+    result.update({
+        "afterSummarySha256": after["summarySha256"],
+        "minigameEvolution": MINIGAME_EVOLUTION,
+        "preservedQuestionRowCount": before["tables"][MINIGAME_QUESTIONS_TABLE]["rowCount"],
+        "preservedSubmissionRowCount": old["legacySubmissionRows"]["rowCount"],
+        "refreshedSqliteStatisticCount": len(refreshed_stat_keys),
+        "refreshedSqliteStatisticKeysSha256": _sha256_json(refreshed_stat_keys),
+    })
+    return result
+
+
 def _validate_migration_delta(before, after, delta, planned_new_files):
     if delta["verifier"] == DELTA_VERIFIER:
         return _validate_additive_delta(before, after, delta, planned_new_files)
+    if delta["verifier"] == MINIGAME_VERIFIER:
+        return _validate_minigame_delta(before, after, delta, planned_new_files)
     _require(delta["verifier"] == CONTEXT_VERIFIER and _canonical_bytes(delta.get("contextEvolution")) == _canonical_bytes(CONTEXT_EVOLUTION)
              and planned_new_files == [CONTEXT_MIGRATION] and delta["newMigrationFiles"] == planned_new_files
              and delta["newCollections"] == [] and delta["newSchemaObjects"] == [] and delta["emptyTables"] == [],
@@ -3944,6 +4177,16 @@ def _equivalent_rehearsed_outcome(rehearsed, production, delta):
             _require(left["validFields"] and right["validFields"] and left["hasKind"] and right["hasKind"]
                      and left["normalizedCollectionSha256"] == right["normalizedCollectionSha256"],
                      "migration_outcome_mismatch", "Context collection differs from the rehearsed outcome outside its generated updated timestamp.")
+        elif delta.get("verifier") == MINIGAME_VERIFIER and name == MINIGAME_QUESTIONS_TABLE:
+            left, right = rehearsed["minigameEvolution"], production["minigameEvolution"]
+            _require(left["validQuestionFields"] and right["validQuestionFields"] and left["hasMinigameKind"] and right["hasMinigameKind"]
+                     and left["normalizedQuestionsCollectionSha256"] == right["normalizedQuestionsCollectionSha256"],
+                     "migration_outcome_mismatch", "Questions collection differs from the rehearsed outcome outside its generated updated timestamp.")
+        elif delta.get("verifier") == MINIGAME_VERIFIER and name == MINIGAME_SUBMISSIONS_TABLE:
+            left, right = rehearsed["minigameEvolution"], production["minigameEvolution"]
+            _require(left["validSubmissionFields"] and right["validSubmissionFields"] and left["hasMeta"] and right["hasMeta"]
+                     and left["normalizedSubmissionsCollectionSha256"] == right["normalizedSubmissionsCollectionSha256"],
+                     "migration_outcome_mismatch", "Submissions collection differs from the rehearsed outcome outside its generated updated timestamp.")
         else:
             _require(rehearsed["collections"][name] == production["collections"][name], "migration_outcome_mismatch", "An existing collection differs from rehearsal.", {"collection": name})
 
@@ -3995,6 +4238,13 @@ def _validate_post_switch_structure(baseline, current, delta):
             {"table": table},
         )
         inactive_tables.append(table)
+    if delta.get("verifier") == MINIGAME_VERIFIER:
+        evolution = current.get("minigameEvolution")
+        _require(
+            isinstance(evolution, dict) and evolution.get("minigameQuestionCount") == 0,
+            "activation_detected",
+            "A minigame question exists before activation.",
+        )
     changed_row_tables = []
     for table in baseline["tables"]:
         before = baseline["tables"][table]

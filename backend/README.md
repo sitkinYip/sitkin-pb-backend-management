@@ -1,6 +1,6 @@
 # Questions 游戏后端
 
-2026-12-07 10:47:21 +08:00，H5 互动小游戏后端 `minigame-questions-r2-20261207` 进入 `recorded` revision 15。迁移新增私有 `game_question_minigames`、`game_minigame_attempts` 集合，扩展 `game_questions.kind` 与 `game_answer_submissions.meta`，最终只读验收两张新表与 `kind='minigame'` 题目均为 0 行（保持休眠）。 [当前生产状态](../docs/current-production.md)
+2026-12-07 18:44:55 +08:00，H5 小游戏库控制面 `minigame-library-20261207` 进入 `recorded` revision 15。纯加性迁移新增私有 `game_minigames`、`game_minigame_releases` 集合，最终只读验收两张新表均为 0 行、12 项匿名认证探针均为 401。此前同日 10:47 已完成 H5 互动小游戏题型后端 `minigame-questions-r2-20261207`。 [当前生产状态](../docs/current-production.md)
 
 固定 PocketBase **0.40.1**，原生 JS hooks + SQLite 事务，无额外常驻 Node 服务。Node 24 仅用于开发、测试和部署辅助脚本。api.sitkin.top 代理到 `questions-game-v1` 的 127.0.0.1:8090，生产保持 `--automigrate=false`。下方 v1/v1.1 初始化步骤是历史参考，不得再次初始化现有库或对旧实例执行新迁移。
 

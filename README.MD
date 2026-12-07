@@ -66,6 +66,8 @@ pnpm build                        # 生成 dist/，无需 Docker
 
 2026-12-07 10:47，H5 互动小游戏后端（`minigame-questions-r2-20261207`）以休眠模式完成生产发布与只读验收，两张新表与小游戏题目均为 0 行，待鸿蒙原生真机验证过审后再开放激活。 [H5 小游戏后端发布记录](docs/minigame-questions-deployment-20261207.md)
 
+同日 18:44，H5 小游戏库控制面（`minigame-library-20261207`）及管理端「小游戏库」完成生产发布与只读验收，新增私有 `game_minigames`、`game_minigame_releases` 台账集合，支持统一管理 OSS 产物版本与题库两级联动选择。 [H5 小游戏库发布记录](docs/minigame-library-deployment-20261207.md)
+
 ## 后端源码与可选验收
 
 `backend/` 是线上后端的可维护源码，包含数据库迁移、服务端判题/经验/奖品逻辑、协议和测试，不能当作临时数据删除。

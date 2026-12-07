@@ -1,5 +1,18 @@
 # 当前生产状态
 
+2026-12-07 18:44:55 +08:00，H5 小游戏库控制面后端 `minigame-library-20261207` 进入 `recorded` revision 15。18:45:24–18:46:39 的独立只读复核通过，根发布材料校验一致，无未决发布操作或阻塞。 [H5 小游戏库发布记录](minigame-library-deployment-20261207.md)
+
+| 组件 | 当前状态 |
+| --- | --- |
+| PocketBase | `questions-pocketbase:0.40.1-minigame-library-20261207-amd64`（config digest `sha256:e22719d5fbf80bd93cfd330f21b0a78563d6aece6c98c57a5e8b8576a2ad5e32`），新增小游戏库控制面（`capabilities.minigameLibrary` 与 `/api/questions/v1/admin/minigames` 系列接口），兼容既有题型与小游戏题目 |
+| 数据库 | `1796500000_minigame_library.js` 入账一次。23 条迁移账本、49 个集合、54 张表；定稿验收时私有 `game_minigames`、`game_minigame_releases` 均为 0 行（历史 OSS 版本由独立 `sync-catalog` 步骤回扫登记） |
+| 运行状态 | 同一目标容器健康且零重启，连续健康探针均退出 0。HTTPS 健康 200，12 项匿名 GET 边界（含新增 `/admin/minigames`）与 `/minigame/start` 匿名 POST 均为 401，不存在邀请短码为 404 + `Cache-Control: no-store` |
+| 正式 Push | 沿用 `harmony-push-production-v3` 及专用只读密钥挂载 |
+| 管理端与玩家端 | 管理端 `https://vae.sitkin.top/` 已随 `785a09f` 完成静态发布并逐字节核对 JS/CSS 产物，包含「小游戏库」页、题库两级选择器与沙箱 JSAPI v1。玩家端预览 `https://sitkin.top/questions-next/` 已自动发布 `948f08d`（`v1.75.1`）；正式玩家端按需手动发布 |
+| 小游戏功能激活 | 后端与管理端小游戏库台账已就绪；正式场次开放小游戏题型仍由运营按需创建与下发 |
+
+## 2026-12-07 10:47 H5 小游戏后端历史快照
+
 2026-12-07 10:47:21 +08:00，H5 互动小游戏后端 `minigame-questions-r2-20261207` 进入 `recorded` revision 15。10:47:48–10:48:23 的只读复核通过，根发布材料校验一致，无未决发布操作或阻塞。 [H5 小游戏后端发布记录](minigame-questions-deployment-20261207.md)
 
 | 组件 | 当前状态 |

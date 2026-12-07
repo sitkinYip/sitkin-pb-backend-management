@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "status": "pending",
-  "releaseId": "minigame-questions-r2-20261207",
+  "releaseId": "minigame-library-20261207",
   "transport": {
     "sshTarget": "root@47.120.62.73",
     "sshPort": 22
@@ -32,15 +32,15 @@
       "projectId": "101653523865742064",
       "secretHostPath": "/opt/1panel/secrets/questions-game-v1/starward-harmony-push.json",
       "secretContainerPath": "/run/secrets/starward-harmony-push.json",
-      "recordedComposeSha256": "dfadd3cb3becb2456255e69fe5337ea1c0a94af3a8fd309375bfb8c974786811"
+      "recordedComposeSha256": "d0da038723cf634c24cfcdb3db0ca1db90cc6b1fe6c8e9ba8bf13f1b57dbd708"
     }
   },
   "source": {
-    "imageTag": "questions-pocketbase:0.40.1-game-invitations-20261203-amd64",
-    "imageId": "sha256:768ed5caccb49c050d2a54d4722189e724fefe871560c73d70e644cff539c03e",
-    "composeSha256": "dfadd3cb3becb2456255e69fe5337ea1c0a94af3a8fd309375bfb8c974786811",
-    "releaseJsonSha256": "1bcf88e2023a52954eb8979ee7360c387bd95de8861dc397d37d7603bc1d2c1b",
-    "migrationLedgerSha256": "e39286ecdbab79dd035925eb108d5c090cf8d53b3ba75e039eb56802c6172fc5",
+    "imageTag": "questions-pocketbase:0.40.1-minigame-questions-r2-20261207-amd64",
+    "imageId": "sha256:dcf3bafa93672791030a5a66d89b9d4a15a095683831c262a22cc70d33d4683b",
+    "composeSha256": "d0da038723cf634c24cfcdb3db0ca1db90cc6b1fe6c8e9ba8bf13f1b57dbd708",
+    "releaseJsonSha256": "48d0f0d0774141da765b5b8e0da558bf9838e247eac280aaf15bcb6568542385",
+    "migrationLedgerSha256": "e5560720346a9bafb676eaaa7915c64226d42f1b9b08f00ec17db86ff1e41f97",
     "requiredMigrationFiles": [
       "1787788800_game_schema.js",
       "1787911200_expand_audit_diff.js",
@@ -54,18 +54,19 @@
       "1795075320_push_personal_journey_notices.js",
       "1795680000_progress_watches.js",
       "1796256000_admin_access.js",
-      "1796290000_game_invitations.js"
+      "1796290000_game_invitations.js",
+      "1796380000_minigame_questions.js"
     ]
   },
   "target": {
-    "imageTag": "questions-pocketbase:0.40.1-minigame-questions-r2-20261207-amd64",
+    "imageTag": "questions-pocketbase:0.40.1-minigame-library-20261207-amd64",
     "pocketbaseVersion": "0.40.1",
     "platform": "linux/amd64"
   },
   "migration": {
     "mode": "required",
-    "newFiles": ["1796380000_minigame_questions.js"],
-    "verifier": "minigame-questions-v1"
+    "newFiles": ["1796500000_minigame_library.js"],
+    "verifier": "additive-empty-collections-v1"
   },
   "verification": {
     "healthUrl": "https://api.sitkin.top/api/health",
@@ -81,6 +82,10 @@
       },
       {
         "path": "/api/questions/v1/admin/invitations",
+        "expectedStatus": 401
+      },
+      {
+        "path": "/api/questions/v1/admin/minigames",
         "expectedStatus": 401
       },
       {

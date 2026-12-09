@@ -13,6 +13,7 @@ const progressWatches = require(`${__hooks}/lib/progress-watches.js`);
 const mailboxArchive = require(`${__hooks}/lib/mailbox-archive.js`);
 const invitations = require(`${__hooks}/lib/invitations.js`);
 const minigameLibrary = require(`${__hooks}/lib/minigame-library.js`);
+const homeLetters = require(`${__hooks}/lib/home-letters.js`);
 function readBody(e) {
   return JSON.parse(JSON.stringify(e.requestInfo().body || {}));
 }
@@ -339,6 +340,10 @@ function handle(e, explicitPath) {
     method = e.request.method;
   if (parts[0] === "admin" && parts[1] === "invitations")
     return admin.handleInvitations(e, parts.slice(2));
+  if (parts[0] === "admin" && parts[1] === "home-letters") {
+    e.response.header().set("Cache-Control", "private, no-store");
+    return homeLetters.admin(e, parts.slice(2), readBody);
+  }
   const body = method === "GET" || method === "DELETE" ? {} : readBody(e);
   if (path === "me" && method === "GET")
     return game.me(e.app, db.actor(e.app, e, false, true));
@@ -360,11 +365,18 @@ function handle(e, explicitPath) {
   }
   if (path === "home" && method === "GET") {
     const player = db.actor(e.app, e);
+    e.response.header().set("Cache-Control", "private, no-store");
+    const letters = homeLetters.forHome(e.app, player.id);
     return {
       assignments: assignments(e.app, player.id),
       rewards: rewards(e.app, player.id),
       notifications: notifications(e.app, player.id),
+      ...(letters ? { homeLetters: letters } : {}),
     };
+  }
+  if (method === "POST" && parts[0] === "home-letters" && parts[2] === "ack" && parts.length === 3) {
+    e.response.header().set("Cache-Control", "private, no-store");
+    return homeLetters.ack(e, parts[1], body);
   }
   if (path === "assignments" && method === "GET")
     return assignments(e.app, db.actor(e.app, e).id);

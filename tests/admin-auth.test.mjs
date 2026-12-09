@@ -67,7 +67,7 @@ test("legacy backends retain operator pages; auditors have a usable first page; 
   client.send = async () => ({ id: "fixture-admin", displayName: "只读", role: "auditor" });
   assert.equal((await provider.login({ account: "auditor", password: "fixture" })).redirectTo, "/audit");
   assert.deepEqual(adminResources.filter((r) => canOpenAdminPage(storedRole(client), r.list)).map((r) => r.list),
-    ["/audit", "/profile"]);
+    ["/home-letters", "/audit", "/profile"]);
   assert.equal(canOpenAdminPage("operator", "/admin-accounts"), false);
   assert.equal(canOpenAdminPage("superadmin", "/admin-accounts"), true);
   client.send = async () => ({ id: "fixture-admin", displayName: "未知", role: "unknown" });

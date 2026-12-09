@@ -26,7 +26,13 @@ import { TextSyntaxHelp } from "../components/TextSyntaxHelp";
 import { PresentationFields } from "./components/PresentationFields";
 import { MinigameConfigFields } from "./components/MinigameConfigFields";
 import { MinigameSandboxModal, type SandboxConfig } from "./components/MinigameSandboxModal";
-import { questionJudgeLabel, questionKindLabels } from "./display-labels";
+import {
+  isLetterVariant,
+  letterVariantLabels,
+  letterVariantOptions,
+  questionJudgeLabel,
+  questionKindLabels,
+} from "./display-labels";
 import { buildQuestionSavePayload, cleanAcceptedAnswers, minigameToFormFields } from "./minigame-form";
 import { minigameLibraryPath } from "./minigame-library";
 import { LiveSessionSettingsDrawer } from "./LiveSessionSettingsDrawer";
@@ -1762,7 +1768,13 @@ function NarrativeEditor({ catalog, refresh }: EditorProps) {
           {
             title: "类型",
             dataIndex: "kind",
-            render: (value) => (value === "letter" ? "信件" : "祝福"),
+            render: (value, row: AdminNarrative) => {
+              if (value !== "letter") return "祝福";
+              const variant = row.payload?.variant;
+              return isLetterVariant(variant)
+                ? `信件 · ${letterVariantLabels[variant]}`
+                : "信件";
+            },
           },
           { title: "版本", dataIndex: "revision" },
           {
@@ -1906,13 +1918,7 @@ function NarrativeEditor({ catalog, refresh }: EditorProps) {
           {kind === "letter" && (
             <>
               <Field name={["payload", "variant"]} label="信件样式">
-                <Select
-                  options={[
-                    { value: "modern", label: "现代" },
-                    { value: "classical", label: "古典" },
-                    { value: "magic", label: "魔法" },
-                  ]}
-                />
+                <Select options={letterVariantOptions} />
               </Field>
               <Field name={["payload", "description"]} label="说明">
                 <Input />
@@ -1933,6 +1939,13 @@ function NarrativeEditor({ catalog, refresh }: EditorProps) {
                 <LinesInput />
               </Field>
               <Field name={["payload", "pageBackgroundUrl"]} label="页面背景">
+                <AlistMediaInput type="img" />
+              </Field>
+              <Field
+                name={["payload", "coverImageUrl"]}
+                label="封面卡片图"
+                extra="用于晨雾画报封套卡片。留空时优先使用首张信纸背景图，其次使用页面背景。"
+              >
                 <AlistMediaInput type="img" />
               </Field>
             </>

@@ -1,8 +1,9 @@
 import { ALIST_CONFIG } from "../config/alist";
 import { AlistError, alistRequest, alistSession } from "./alist-session";
 import { createUploadFilename } from "./upload-filename";
+import { isLottieFilename, validateLottieFile } from "./lottie";
 
-export type MediaType = "img" | "video" | "audio";
+export type MediaType = "img" | "video" | "audio" | "lottie";
 export const mediaTypes = {
   img: {
     label: "图片",
@@ -18,6 +19,11 @@ export const mediaTypes = {
     label: "音频",
     accept: "audio/*",
     directory: ALIST_CONFIG.OSS_PATH_AUDIO,
+  },
+  lottie: {
+    label: "Lottie 动效",
+    accept: ".json,application/json",
+    directory: ALIST_CONFIG.OSS_PATH_LOTTIE,
   },
 };
 
@@ -62,6 +68,13 @@ function publicUrl(filename: string, type: MediaType) {
     "/" +
     parts.map(encodeURIComponent).join("/")
   );
+}
+function directoryError(type: MediaType, error: unknown) {
+  if (type === "lottie" && error instanceof AlistError &&
+      ![401, 403].includes(error.code) &&
+      (error.code === 404 || /not found|does not exist|no such (file|directory)|目录不存在/i.test(error.message)))
+    return new AlistError(404, "Lottie 动效目录不存在，请在 AList 创建 " + directory(type) + " 后重试。");
+  return error;
 }
 function post(body: object, signal?: AbortSignal): RequestInit {
   return {
@@ -143,12 +156,13 @@ export const alistService = {
         { path: directory(type), password: "", page: 1, per_page: 0, refresh },
         signal,
       ),
-    );
+    ).catch((error: unknown) => { throw directoryError(type, error); });
     if (!data || !(Array.isArray(data.content) || data.content === null))
       throw new Error("资源库返回的目录无效，请重试");
     const files = (data.content ?? []).filter(
       (entry) =>
-        entry && entry.is_dir === false && typeof entry.name === "string",
+        entry && entry.is_dir === false && typeof entry.name === "string" &&
+        (type !== "lottie" || isLottieFilename(entry.name)),
     );
     files.sort(
       (a, b) =>
@@ -163,6 +177,10 @@ export const alistService = {
     type: MediaType,
     signal?: AbortSignal,
   ): Promise<UploadReceipt> {
+    if (type === "lottie") {
+      await validateLottieFile(file);
+      signal?.throwIfAborted();
+    }
     const filename = createUploadFilename(file);
     const large = file.size > 50 * 1024 * 1024;
     const receipt = { filename, url: publicUrl(filename, type) };
@@ -174,7 +192,7 @@ export const alistService = {
         body: file,
         headers: {
           "File-Path": encodeURIComponent(directory(type) + "/" + filename),
-          "Content-Type": file.type || "application/octet-stream",
+          "Content-Type": type === "lottie" ? "application/json" : file.type || "application/octet-stream",
           ...(large ? { "As-Task": "true" } : {}),
         },
       });
@@ -187,7 +205,7 @@ export const alistService = {
           (error.code === 401 && signal?.reason === error))
       )
         return { ...receipt, confirmByPath: true, interrupted: true };
-      throw error;
+      throw directoryError(type, error);
     }
     const taskId =
       (typeof data?.task?.id === "string" && data.task.id) || undefined;

@@ -13,6 +13,7 @@ import {
 import {
   AudioOutlined,
   FileImageOutlined,
+  PlayCircleOutlined,
   ReloadOutlined,
   SearchOutlined,
   VideoCameraOutlined,
@@ -29,6 +30,7 @@ import { useAlistSession } from "./useAlistSession";
 import { AlistUpload } from "./AlistUpload";
 import { LoginModal } from "./LoginModal";
 import { CopyResourceLink } from "./CopyResourceLink";
+import { LottiePreview } from "./LottiePreview";
 
 function size(bytes: number) {
   if (!Number.isFinite(bytes) || bytes < 0) return "大小未知";
@@ -79,6 +81,8 @@ function FilePreview({
             <img {...attrs} alt={file.name} />
           ) : type === "video" ? (
             <video {...attrs} controls preload="metadata" />
+          ) : type === "lottie" ? (
+            <LottiePreview url={url} />
           ) : (
             <audio {...attrs} controls preload="metadata" />
           )}
@@ -103,6 +107,8 @@ function Thumbnail({ type, file }: { type: MediaType; file: AlistFileItem }) {
     <VideoCameraOutlined />
   ) : type === "audio" ? (
     <AudioOutlined />
+  ) : type === "lottie" ? (
+    <PlayCircleOutlined />
   ) : (
     <FileImageOutlined />
   );

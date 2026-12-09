@@ -529,6 +529,7 @@ test(
             assignments: ok(await call("/assignments", actor.token)),
             rewards: ok(await call("/rewards", actor.token)),
             notifications: ok(await call("/notifications", actor.token)),
+            homeLetters: { items: [] },
           });
         }
         const before = ok(await call("/home", alice.token));
@@ -907,6 +908,41 @@ test(
         );
       },
     );
+    await t.test("新增信件样式和封面卡片图通过剧情接口保存与回读", async () => {
+      const coverImageUrl = "https://cdn.example.test/cover.png";
+      const draft = {
+        kind: "letter",
+        title: "星海信笺",
+        payload: { variant: "editorial", paragraphs: [{ content: "信笺正文" }] },
+      };
+      const { id } = ok(await command("/admin/narratives", draft));
+      const path = `/admin/narratives/${id}`;
+      const readPayload = async () => {
+        const { narratives } = ok(await call("/admin/catalog"));
+        return narratives.find((row) => row.id === id).payload;
+      };
+      const save = (variant, coverImageUrl) =>
+        call(path, server.adminToken, "PATCH", {
+          ...draft,
+          requestId: randomUUID(),
+          payload: { ...draft.payload, variant, coverImageUrl },
+        });
+
+      assert.equal((await readPayload()).coverImageUrl, "");
+      for (const variant of ["aurora", "celestial", "editorial"]) {
+        ok(await save(variant, coverImageUrl));
+        const saved = await readPayload();
+        assert.equal(saved.variant, variant);
+        assert.equal(saved.coverImageUrl, coverImageUrl);
+      }
+
+      const rejected = await save("editorial", "ftp://cdn.example.test/cover.png");
+      assert.equal(rejected.status, 400);
+      assert.equal(rejected.data.error.code, "INVALID_INPUT");
+      assert.equal((await readPayload()).coverImageUrl, coverImageUrl);
+      ok(await save("editorial", ""));
+      assert.equal((await readPayload()).coverImageUrl, "");
+    });
     await t.test(
       "session closure blocks old narrative access without allowing new dispatch",
       async () => {

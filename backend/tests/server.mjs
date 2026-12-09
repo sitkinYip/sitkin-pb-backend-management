@@ -85,21 +85,22 @@ export async function createTestServer({
         ),
         "--hooksWatch=false",
       ];
-  const invoke = (args) =>
+  const invoke = (args, input) =>
     containerImage
       ? execFileSync(
           "docker",
           [
             "run",
             "--rm",
+            ...(input ? ["-i"] : []),
             "--network=none",
             ...mountArgs,
             containerImage,
             ...args,
           ],
-          { stdio: "pipe" },
+          { stdio: "pipe", input },
         )
-      : execFileSync(binary, args, { stdio: "pipe" });
+      : execFileSync(binary, args, { stdio: "pipe", input });
   try {
     invoke(["migrate", "up", ...runtimeArgs]);
     if (seedAdmin)
@@ -270,6 +271,10 @@ export async function createTestServer({
       request,
       stop,
       upgradeMigrations,
+      attemptDowngrade: async () => {
+        await stopProcess();
+        return invoke(["migrate", "down", "1", ...runtimeArgs], "y\n");
+      },
       restart: async () => {
         await stopProcess();
         startProcess();

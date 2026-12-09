@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  homeLetterCooldownError, homeLetterCountError, homeLetterDateError,
+  homeLetterDefaults, homeLetterHeroMedia, homeLetterLinkError, toHomeLetterInput,
+} from "../src/game/home-letter-form.ts";
+import {
+  auditActionLabels, entityLabels, homeLetterAudienceLabels, homeLetterFrequencyLabels,
+  homeLetterHeroLabels, homeLetterStatusLabels, homeLetterTemplateLabels, homeLetterThemeLabels,
+} from "../src/game/display-labels.ts";
+
+test("首页信表单区分可选跳转地址和必填主视觉链接", () => {
+  for (const url of ["", "/", "/play/test", "/notifications", "/collections?q=%E6%98%9F", "https://example.test/x", "http://example.test"])
+    assert.equal(homeLetterLinkError(url, { internal: true }), undefined, url);
+  for (const url of ["//external.test", "/\\external.test", "/%5Cexternal.test", "/%2Fexternal.test", "/a\nb", "/abc\u0000", "javascript:alert(1)", "https://user@external.test", "/" + "a".repeat(2000)])
+    assert(homeLetterLinkError(url, { internal: true }), url);
+  assert(homeLetterLinkError("", { required: true }));
+  assert(homeLetterLinkError("/collections", { required: true }));
+  assert.equal(homeLetterLinkError("https://cdn.example.test/hero.json", { required: true }), undefined);
+});
+
+test("首页信表单校验有效期顺序、展示次数和冷却小时数", () => {
+  const start = "2026-12-09T18:00:00+08:00";
+  assert.equal(homeLetterDateError(start, undefined), undefined);
+  assert.equal(homeLetterDateError(start, "2026-12-09T10:01:00Z"), undefined);
+  assert(homeLetterDateError(start, "2026-12-09T10:00:00Z"));
+  assert(homeLetterDateError(start, "2026-12-09T09:59:00Z"));
+  for (const count of [undefined, null, 0, -1, 1.1, Infinity]) assert(homeLetterCountError(count));
+  assert.equal(homeLetterCountError(1), undefined);
+  for (const hours of [undefined, null, 0, 0.5]) assert.equal(homeLetterCooldownError(hours), undefined);
+  for (const hours of [-0.1, Infinity, "1"]) assert(homeLetterCooldownError(hours));
+});
+
+test("首页信保存裁剪条件字段并阻止回传统计和账号信息", () => {
+  const draft = {
+    ...homeLetterDefaults,
+    title: "试用首页信",
+    heroUrl: "https://cdn.example.test/hero.json",
+    heroPosterUrl: "https://cdn.example.test/poster.png",
+    heroLoop: true,
+    recipientIds: ["player-test"],
+    maxCount: 2,
+    cooldownHours: 0.5,
+    reachedPlayers: 8,
+    totalViews: 20,
+    createdBy: "admin-test",
+    reason: " 修改样式  ",
+  };
+  const cleared = toHomeLetterInput(draft);
+  assert.deepEqual([cleared.heroUrl, cleared.heroPosterUrl, cleared.heroLoop], ["", "", false]);
+  assert.deepEqual([cleared.recipientIds, cleared.maxCount, cleared.cooldownHours], [[], 0, 0]);
+  assert.equal(cleared.reason, "修改样式");
+  for (const key of ["reachedPlayers", "totalViews", "createdBy"]) assert(!Object.hasOwn(cleared, key));
+  const active = toHomeLetterInput({
+    ...draft, heroType: "lottie", audienceType: "selected", frequencyType: "max_count",
+  });
+  assert.deepEqual([active.heroUrl, active.heroPosterUrl, active.heroLoop], [draft.heroUrl, draft.heroPosterUrl, true]);
+  assert.deepEqual([active.recipientIds, active.maxCount, active.cooldownHours], [draft.recipientIds, 2, 0.5]);
+});
+
+test("首页信选择项和审计标签都使用运营术语", () => {
+  assert.deepEqual(homeLetterTemplateLabels, { welcome: "星遇欢迎礼卡", invitation: "星轨邀请函", announcement: "星闻公告卡" });
+  assert.deepEqual(Object.values(homeLetterThemeLabels), ["跟随应用", "强制暗夜", "强制日间"]);
+  assert.deepEqual(Object.values(homeLetterStatusLabels), ["草稿", "已发布", "已归档"]);
+  assert.deepEqual(Object.values(homeLetterAudienceLabels), ["全体玩家", "指定玩家"]);
+  assert.deepEqual(Object.values(homeLetterFrequencyLabels), ["仅一次", "每日一次", "每次启动", "最多 N 次"]);
+  assert.equal(homeLetterHeroLabels.lottie, "Lottie 动效");
+  assert.deepEqual(homeLetterHeroMedia.lottie, { mediaType: "lottie", hasPlayback: true });
+  assert.equal(entityLabels.game_home_letters, "首页信");
+  assert.equal(auditActionLabels.archive_home_letter, "归档首页信");
+});

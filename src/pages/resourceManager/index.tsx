@@ -3,6 +3,7 @@ import { Tabs } from "antd";
 import {
   AudioOutlined,
   FileImageOutlined,
+  PlayCircleOutlined,
   VideoCameraOutlined,
 } from "@ant-design/icons";
 import { AlistLibrary } from "../../components/Alist/AlistLibrary";
@@ -13,6 +14,7 @@ const icons = {
   img: <FileImageOutlined />,
   video: <VideoCameraOutlined />,
   audio: <AudioOutlined />,
+  lottie: <PlayCircleOutlined />,
 };
 const tabs = (Object.keys(mediaTypes) as MediaType[]).map((key) => ({
   key,

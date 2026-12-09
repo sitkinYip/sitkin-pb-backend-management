@@ -21,6 +21,9 @@ export const ALIST_CONFIG = {
 
   // 音频目录
   OSS_PATH_AUDIO: import.meta.env.VITE_OSS_PATH_AUDIO || "audio",
+
+  // Lottie 动效目录
+  OSS_PATH_LOTTIE: import.meta.env.VITE_OSS_PATH_LOTTIE || "lottie",
   
   // 最终访问的 CDN 域名
   OSS_URL: import.meta.env.VITE_OSS_URL || "https://sitkin-cdn.oss-cn-heyuan.aliyuncs.com/",

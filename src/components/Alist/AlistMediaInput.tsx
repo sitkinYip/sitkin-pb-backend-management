@@ -1,9 +1,10 @@
 import React, { useContext, useEffect, useId, useState } from "react";
 import { Input, Button, ConfigProvider, Modal } from "antd";
 import { EyeOutlined, FolderOpenOutlined, UpOutlined } from "@ant-design/icons";
-import { mediaTypes } from "../../services/alist";
+import { mediaTypes, type MediaType } from "../../services/alist";
 import { AlistLibrary } from "./AlistLibrary";
 import { AlistUpload } from "./AlistUpload";
+import { LottiePreview } from "./LottiePreview";
 import { EditorVisible } from "../../contexts/editor-visibility";
 import { CSSProperties } from "react";
 
@@ -11,11 +12,11 @@ interface AlistMediaInputProps {
   id?: string;
   value?: string;
   onChange?: (value: string) => void;
-  type?: "img" | "video" | "audio";
+  type?: MediaType;
   placeholder?: string;
   disabled?: boolean;
   style?: CSSProperties;
-  className?: string; // Add className
+  className?: string;
 }
 
 export const AlistMediaInput: React.FC<AlistMediaInputProps> = ({
@@ -34,7 +35,10 @@ export const AlistMediaInput: React.FC<AlistMediaInputProps> = ({
   const previewId = useId();
   const visible = useContext(EditorVisible);
   useEffect(() => {
-    if (!visible) setPickerOpen(false);
+    if (!visible) {
+      setPickerOpen(false);
+      setPreviewOpen(false);
+    }
   }, [visible]);
   const { componentDisabled } = ConfigProvider.useConfig();
   const isDisabled = disabled ?? componentDisabled;
@@ -48,6 +52,7 @@ export const AlistMediaInput: React.FC<AlistMediaInputProps> = ({
   const previewLabel = mediaTypes[type].label;
 
   const mediaPreview = () => {
+    if (type === "lottie") return <LottiePreview key={previewUrl} url={previewUrl} />;
     if (previewError)
       return (
         <div className="admin-media-preview-error" role="alert">
@@ -132,7 +137,7 @@ export const AlistMediaInput: React.FC<AlistMediaInputProps> = ({
         )}
       </div>
 
-      {previewOpen && previewUrl && (
+      {visible && previewOpen && previewUrl && (
         <div
           id={previewId}
           className={`admin-media-preview admin-media-preview-${type}`}

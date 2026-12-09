@@ -1,4 +1,58 @@
 import type { AdminQuestion, GameMinigameJudgeMode, GameMinigameOrientation, GameQuestion } from "./contracts";
+import type {
+  HomeLetterAudienceType, HomeLetterFrequencyType, HomeLetterHeroType,
+  HomeLetterStatus, HomeLetterTemplate, HomeLetterThemeMode,
+} from "./contracts";
+import type { TLetterecord } from "../interfaces";
+
+export const letterVariantLabels = {
+  modern: "现代",
+  classical: "古典",
+  magic: "魔法",
+  aurora: "星穹琉璃",
+  editorial: "晨雾画报",
+  celestial: "星轨鎏金",
+} satisfies Record<TLetterecord["type"], string>;
+
+export const letterVariantOptions = Object.entries(letterVariantLabels).map(
+  ([value, label]) => ({ value, label }),
+);
+
+export function isLetterVariant(value: unknown): value is TLetterecord["type"] {
+  return typeof value === "string" && Object.hasOwn(letterVariantLabels, value);
+}
+
+export const homeLetterTemplateLabels: Record<HomeLetterTemplate, string> = {
+  welcome: "星遇欢迎礼卡",
+  invitation: "星轨邀请函",
+  announcement: "星闻公告卡",
+};
+export const homeLetterThemeLabels: Record<HomeLetterThemeMode, string> = {
+  auto: "跟随应用",
+  dark: "强制暗夜",
+  light: "强制日间",
+};
+export const homeLetterHeroLabels: Record<HomeLetterHeroType, string> = {
+  none: "无",
+  image: "图片",
+  video: "视频",
+  lottie: "Lottie 动效",
+};
+export const homeLetterStatusLabels: Record<HomeLetterStatus, string> = {
+  draft: "草稿",
+  published: "已发布",
+  archived: "已归档",
+};
+export const homeLetterAudienceLabels: Record<HomeLetterAudienceType, string> = {
+  all: "全体玩家",
+  selected: "指定玩家",
+};
+export const homeLetterFrequencyLabels: Record<HomeLetterFrequencyType, string> = {
+  once: "仅一次",
+  daily: "每日一次",
+  every_launch: "每次启动",
+  max_count: "最多 N 次",
+};
 
 export const questionKindLabels: Record<GameQuestion["kind"], string> = {
   text: "填空",
@@ -55,6 +109,11 @@ export const auditActionLabels: Record<string, string> = {
   create_invitation: "创建短链邀请函",
   update_invitation: "修改短链邀请函",
   delete_invitation: "删除短链邀请函",
+  create_home_letter: "创建首页信",
+  update_home_letter: "修改首页信",
+  publish_home_letter: "发布首页信",
+  archive_home_letter: "归档首页信",
+  delete_home_letter: "删除首页信",
   reset_password: "重置密码",
   adjust_xp: "调整经验",
   enable: "启用玩家",
@@ -93,6 +152,7 @@ export const entityLabels: Record<string, string> = {
   game_extra_configs: "扩展配置",
   game_players: "玩家",
   game_invitations: "短链邀请函",
+  game_home_letters: "首页信",
   game_questions: "题目",
   game_question_clues: "题目通用线索",
   game_sessions: "场次",

@@ -84,7 +84,7 @@ export interface TLetterecord {
   paragraphConfigList: ParagraphConfigList;
   bgImages?: string[];
   from: string;
-  type: "modern" | "classical" | "magic";
+  type: "modern" | "classical" | "magic" | "aurora" | "editorial" | "celestial";
   created: string;
   updated: string;
   title?: string;

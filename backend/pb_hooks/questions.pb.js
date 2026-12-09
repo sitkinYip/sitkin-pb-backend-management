@@ -60,3 +60,17 @@ for (const method of ["GET", "POST", "PATCH", "PUT"]) {
     $apis.bodyLimit(2500000),
   );
 }
+
+for (const suffix of ["", "/{path...}"]) {
+  routerAdd(
+    "DELETE",
+    "/api/questions/v1/admin/home-letters" + suffix,
+    (e) => {
+      const api = require(`${__hooks}/lib/api.js`);
+      const path = ["admin/home-letters", e.request.pathValue("path")].filter(Boolean).join("/");
+      return api.respond(e, () => api.handle(e, path));
+    },
+    $apis.requireAuth("game_players", "game_admins"),
+    $apis.bodyLimit(16384),
+  );
+}

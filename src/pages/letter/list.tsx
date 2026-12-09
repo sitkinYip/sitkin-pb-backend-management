@@ -1,6 +1,7 @@
 import { DateField, List, useTable, EditButton, DeleteButton } from "@refinedev/antd";
 import { BaseRecord } from "@refinedev/core";
 import { Space, Table, Tag } from "antd";
+import { isLetterVariant, letterVariantLabels } from "@/game/display-labels";
 
 const STORAGE_KEY = "letter_pageSize";
 const savedPageSize = Number(localStorage.getItem(STORAGE_KEY)) || 10;
@@ -43,7 +44,11 @@ export const LetterList = () => {
           dataIndex="type"
           title="类型"
           width={100}
-          render={(value) => <Tag>{value}</Tag>}
+          render={(value: string) => (
+            <Tag>
+              {isLetterVariant(value) ? letterVariantLabels[value] : value}
+            </Tag>
+          )}
         />
         <Table.Column
           dataIndex="created"

@@ -1,4 +1,5 @@
 import type { EditorPreviewDraft } from "../contracts";
+import { isLetterVariant } from "../display-labels";
 import { minigamePreviewConfig } from "../minigame-form";
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" ? (value as Record<string, unknown>) : {};
@@ -9,7 +10,7 @@ const number = (value: unknown, fallback: number, minimum = 0) =>
     : fallback;
 const items = (value: unknown): unknown[] =>
   Array.isArray(value) ? value : [];
-/** Explicit allowlist: never send answer keys, reasons, recipients or credentials. */
+/** 草稿仅传递展示字段，排除答案、操作原因、接收人和凭据。 */
 export function previewDraft(
   kind: Exclude<EditorPreviewDraft["kind"], "session">,
   values: unknown,
@@ -51,15 +52,13 @@ export function previewDraft(
           mainAudioUrl: text(p.mainAudioUrl),
           ...(narrativeKind === "letter"
             ? {
-                variant:
-                  p.variant === "classical" || p.variant === "magic"
-                    ? p.variant
-                    : "modern",
+                variant: isLetterVariant(p.variant) ? p.variant : "modern",
                 description: text(p.description),
                 hintText:
                   typeof p.hintText === "string" ? p.hintText : "点击开启信件",
                 typingSpeedMs: number(p.typingSpeedMs, 60, 1),
                 pageBackgroundUrl: text(p.pageBackgroundUrl),
+                coverImageUrl: text(p.coverImageUrl),
                 backgroundImages: items(p.backgroundImages).filter(
                   (url): url is string => typeof url === "string",
                 ),

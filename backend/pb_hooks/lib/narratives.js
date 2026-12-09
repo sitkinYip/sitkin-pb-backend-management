@@ -1,9 +1,18 @@
 const r = require(`${__hooks}/lib/rules.js`);
+const letterVariants = [
+  "modern",
+  "classical",
+  "magic",
+  "aurora",
+  "editorial",
+  "celestial",
+];
+
 function payload(kind, input) {
   const p = r.object(input, "叙事内容");
   const mainAudioUrl = r.safeUrl(p.mainAudioUrl || "");
   if (kind === "letter") {
-    if (!["modern", "classical", "magic"].includes(p.variant))
+    if (!letterVariants.includes(p.variant))
       r.fail("INVALID_INPUT", "信件样式无效");
     const paragraphs = r.list(p.paragraphs, "信件段落", 100).map((item) => {
       r.object(item, "信件段落");
@@ -27,6 +36,7 @@ function payload(kind, input) {
         .list(p.backgroundImages || [], "背景图片", 30)
         .map((url) => r.safeUrl(url)),
       pageBackgroundUrl: r.safeUrl(p.pageBackgroundUrl || ""),
+      coverImageUrl: r.safeUrl(p.coverImageUrl || ""),
       mainAudioUrl,
       typingSpeedMs: r.integer(p.typingSpeedMs ?? 60, "打字间隔", 1, 2000),
     };

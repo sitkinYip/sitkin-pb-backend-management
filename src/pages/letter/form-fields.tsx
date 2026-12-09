@@ -1,6 +1,12 @@
 import { MinusCircleOutlined, PlusOutlined } from "@ant-design/icons";
 import { Button, Form, Input, InputNumber, Select, Space, Tabs } from "antd";
 import { AlistMediaInput } from "@/components/Alist/AlistMediaInput";
+import { letterVariantOptions } from "@/game/display-labels";
+
+const letterTypeOptions = letterVariantOptions.map(({ value, label }) => ({
+  value,
+  label: `${label} (${value.charAt(0).toUpperCase()}${value.slice(1)})`,
+}));
 
 export const LetterFormFields = () => {
   return (
@@ -24,19 +30,10 @@ export const LetterFormFields = () => {
           initialValue="modern"
           rules={[{ required: true }]}
         >
-          <Select
-            options={[
-              { label: "现代 (Modern)", value: "modern" },
-              { label: "古典 (Classical)", value: "classical" },
-              { label: "魔法 (Magic)", value: "magic" },
-            ]}
-          />
+          <Select options={letterTypeOptions} />
         </Form.Item>
 
-        <Form.Item
-          name="bgImg"
-          label="主背景图片" // Main Background Image
-        >
+        <Form.Item name="bgImg" label="主背景图片">
           <AlistMediaInput type="img" placeholder="主背景图片 URL" />
         </Form.Item>
 

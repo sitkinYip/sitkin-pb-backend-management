@@ -6,6 +6,7 @@ import { createServer } from "vite";
 let vite;
 let alistService;
 let alistSession;
+let mediaTypes;
 
 before(async () => {
   // Load the actual browser service with Vite's import.meta.env handling.
@@ -17,7 +18,7 @@ before(async () => {
     server: { middlewareMode: true, watch: null, hmr: false, ws: false },
     optimizeDeps: { noDiscovery: true, include: [] },
   });
-  ({ alistService } = await vite.ssrLoadModule("/src/services/alist.ts"));
+  ({ alistService, mediaTypes } = await vite.ssrLoadModule("/src/services/alist.ts"));
   ({ alistSession } = await vite.ssrLoadModule(
     "/src/services/alist-session.ts",
   ));
@@ -83,6 +84,58 @@ test("Chinese image names are replaced before upload; CDN URL uses the same name
   assert.equal(calls[0].body, file);
   assert.equal(file.name, "关卡背景 图 #1.PNG");
   assert.equal(await file.text(), "image-bytes");
+});
+
+const lottieJson = JSON.stringify({ v: "5.13.0", fr: 30, ip: 0, op: 90, layers: [] });
+
+test("Lottie 使用独立目录，合法 JSON 以上传原字节和正确类型写入", async (t) => {
+  const calls = fixture(t);
+  const directory = process.env.VITE_OSS_PATH_LOTTIE || "lottie";
+  assert.deepEqual(mediaTypes.lottie, {
+    label: "Lottie 动效", accept: ".json,application/json", directory,
+  });
+  const file = new File([lottieJson], "星轨 入场 #1.JSON");
+  const uploaded = await alistService.uploadFile(file, "lottie");
+  assert.match(uploaded.filename, /^[a-f0-9]{32}\.json$/);
+  const path = alistService.getUploadPath(uploaded.filename, "lottie");
+  assert(path.endsWith("/" + directory + "/" + uploaded.filename));
+  assert.equal(uploaded.url, alistService.getPublicUrl(uploaded.filename, "lottie"));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].headers["Content-Type"], "application/json");
+  assert.equal(decodeURIComponent(calls[0].headers["File-Path"]), path);
+  assert.equal(await calls[0].body.text(), lottieJson);
+});
+
+test("Lottie 在上传之前拒绝错误扩展名、非法 JSON 和无效动画字段", async (t) => {
+  const calls = fixture(t);
+  for (const [name, body, message] of [
+    ["星轨.txt", lottieJson, /\.json 格式/],
+    ["星轨.json", "{", /不是有效的 JSON/],
+    ["普通配置.json", "{}", /字段缺失或无效/],
+    ["零帧率.json", lottieJson.replace('"fr":30', '"fr":0'), /字段缺失或无效/],
+    ["倒序帧.json", lottieJson.replace('"op":90', '"op":0'), /字段缺失或无效/],
+    ["无图层.json", lottieJson.replace('"layers":[]', '"layers":{}'), /字段缺失或无效/],
+  ]) {
+    await assert.rejects(alistService.uploadFile(new File([body], name), "lottie"), message);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("Lottie 目录缺失时提示配置路径，存在时筛除非 JSON 资源", async (t) => {
+  const files = ["星轨.JSON", "封面.png"].map((name) => ({ name, is_dir: false, size: 2, modified: "" }));
+  let missing = true;
+  const calls = fixture(t, {
+    response: () => Response.json(missing
+      ? { code: 500, message: "failed to get dir: object not found" }
+      : { code: 200, data: { content: files, write: true } }),
+  });
+  await assert.rejects(alistService.listDirectory("lottie"), { code: 404, message: /Lottie 动效目录不存在.*创建/ });
+  await assert.rejects(alistService.uploadFile(new File([lottieJson], "星轨.json"), "lottie"),
+    { code: 404, message: /Lottie 动效目录不存在.*创建/ });
+  const listed = JSON.parse(calls[0].body).path;
+  assert.equal(listed, alistService.getUploadPath("demo.json", "lottie").replace(/\/demo\.json$/, ""));
+  missing = false;
+  assert.deepEqual((await alistService.listDirectory("lottie")).files, [files[0]]);
 });
 
 test("same-name uploads, including English names, get different object keys", async (t) => {

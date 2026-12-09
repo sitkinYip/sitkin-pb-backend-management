@@ -13,6 +13,7 @@ export const adminResources = [
   ["grants", "奖品核销"],
   ["narratives", "剧情内容"],
   ["notifications", "通知"],
+  ["home-letters", "首页信"],
   ["push-settings", "鸿蒙推送"],
   ["ranks", "等级设置"],
   ["extras", "扩展配置"],

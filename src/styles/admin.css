@@ -694,10 +694,65 @@ select {
   display: block;
   width: min(100%, 680px);
 }
+.admin-lottie-preview {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.admin-lottie-preview-canvas {
+  width: min(100%, 680px);
+  height: min(48vh, 360px);
+}
 .admin-media-preview-error {
   color: var(--admin-danger);
   text-align: center;
   overflow-wrap: anywhere;
+}
+.admin-home-letter-list,
+.admin-home-letter-editor-content {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  container-type: inline-size;
+}
+.admin-home-letter-title.ant-typography {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.admin-home-letter-audit-form .ant-input:disabled,
+.admin-home-letter-audit-form .ant-input-number-input:disabled,
+.admin-home-letter-audit-form .ant-picker-input > input:disabled,
+.admin-home-letter-audit-form .ant-select-disabled .ant-select-selection-item {
+  color: var(--admin-ink);
+  -webkit-text-fill-color: var(--admin-ink);
+}
+.admin-home-letter-section + .admin-home-letter-section {
+  padding-top: 16px;
+  border-top: 1px solid var(--admin-line);
+}
+.admin-home-letter-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+.admin-home-letter-footer > .ant-space {
+  margin-inline-start: auto;
+}
+@container (max-width: 630px) {
+  .admin-home-letter-section .admin-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 575px) {
+  .admin-home-letter-footer .ant-btn {
+    min-height: 44px;
+  }
 }
 .admin-resource-library {
   display: grid;

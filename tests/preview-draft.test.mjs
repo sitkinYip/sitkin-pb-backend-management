@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "vite";
 
-test("preview drafts tolerate incomplete fields and omit private configuration", async () => {
+test("preview drafts tolerate incomplete fields and omit private configuration", async (t) => {
   const vite = await createServer({
     configFile: false,
     optimizeDeps: { noDiscovery: true, include: [] },
@@ -98,6 +98,31 @@ test("preview drafts tolerate incomplete fields and omit private configuration",
     assert.equal(bless.value.payload.phrases[1].durationMs, 3000);
     assert.equal(bless.value.payload.closingLines[0].text, "结束");
     assert.equal("paragraphs" in bless.value.payload, false);
+    await t.test("信件预览透传六种样式和封面卡片图", () => {
+      const coverImageUrl = "https://cdn.example.test/cover.png";
+      for (const variant of [
+        "modern",
+        "classical",
+        "magic",
+        "aurora",
+        "editorial",
+        "celestial",
+      ]) {
+        const { value } = previewDraft("narrative", {
+          kind: "letter",
+          payload: { variant, coverImageUrl },
+        });
+        assert.equal(value.payload.variant, variant);
+        assert.equal(value.payload.coverImageUrl, coverImageUrl);
+      }
+      assert.equal(letter.value.payload.coverImageUrl, "");
+      const { value } = previewDraft("narrative", {
+        kind: "letter",
+        payload: { variant: "constructor", coverImageUrl: null },
+      });
+      assert.equal(value.payload.variant, "modern");
+      assert.equal(value.payload.coverImageUrl, "");
+    });
   } finally {
     await vite.close();
   }

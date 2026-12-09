@@ -161,7 +161,7 @@ export function AlistUpload({
     };
     const mimeFamily = file.type.split("/")[0];
     if (
-      ["image", "audio", "video"].includes(mimeFamily) &&
+      type !== "lottie" && ["image", "audio", "video"].includes(mimeFamily) &&
       !mediaTypes[type].accept.startsWith(mimeFamily + "/")
     ) {
       setFeedback({

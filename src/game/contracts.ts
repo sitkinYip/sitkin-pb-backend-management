@@ -218,10 +218,43 @@ export interface GameNotification {
   readAt: string;
   assignmentId: string;
 }
+export type HomeLetterTemplate = "welcome" | "invitation" | "announcement";
+export type HomeLetterThemeMode = "auto" | "dark" | "light";
+export type HomeLetterHeroType = "none" | "image" | "video" | "lottie";
+export type HomeLetterAudienceType = "all" | "selected";
+export type HomeLetterFrequencyType =
+  "once" | "daily" | "every_launch" | "max_count";
+export type HomeLetterStatus = "draft" | "published" | "archived";
+
+export interface GameHomeLetter {
+  id: string;
+  template: HomeLetterTemplate;
+  themeMode: HomeLetterThemeMode;
+  badgeText: string;
+  title: string;
+  subtitle: string;
+  heroType: HomeLetterHeroType;
+  heroUrl: string;
+  heroPosterUrl: string;
+  heroLoop: boolean;
+  content: string;
+  buttonText: string;
+  actionUrl: string;
+  dismissible: boolean;
+}
+export interface HomeLetterAckResult {
+  id: string;
+  letterId: string;
+  viewCount: number;
+  lastViewedAt: string;
+  lastAction: "cta" | "dismiss";
+  lastRequestId: string;
+}
 export interface GameHome {
   assignments: { items: GameAssignmentSummary[] };
   rewards: { items: GameReward[] };
   notifications: { items: GameNotification[] };
+  homeLetters?: { items: GameHomeLetter[] };
 }
 export type MailboxArchiveCategory = "star_letters" | "session_clues";
 export interface StarLetterArchiveItem {
@@ -588,6 +621,41 @@ export interface AdminNarrative {
   title: string;
   payload: Record<string, unknown>;
 }
+export interface AdminHomeLetter extends GameHomeLetter {
+  status: HomeLetterStatus;
+  priority: number;
+  audienceType: HomeLetterAudienceType;
+  recipientIds: string[];
+  frequencyType: HomeLetterFrequencyType;
+  maxCount: number;
+  cooldownHours: number;
+  startsAt: string;
+  endsAt: string;
+  createdBy: string;
+  created: string;
+  updated: string;
+  version: string;
+  reachedPlayers: number;
+  totalViews: number;
+}
+export type AdminHomeLetterInput = Pick<AdminHomeLetter, "title"> &
+  Partial<
+    Omit<
+      AdminHomeLetter,
+      | "id"
+      | "title"
+      | "createdBy"
+      | "created"
+      | "updated"
+      | "version"
+      | "reachedPlayers"
+      | "totalViews"
+    >
+  > & {
+    reason?: string;
+    expectedVersion?: string;
+    requestId?: string;
+  };
 export interface AdminCatalog {
   capabilities?: {
     playerTitles: boolean;

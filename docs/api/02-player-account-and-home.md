@@ -1,0 +1,272 @@
+# 玩家账号、首页与来信归档
+
+本文档覆盖玩家个人资料、改密、首页聚合数据、首页信回执、奖品与通知查询，以及来信归档接口。所有端点均要求使用 `game_players` 集合的有效令牌。
+
+## 玩家账号与资料
+
+### GET `/api/questions/v1/me` — 获取当前玩家资料
+
+- **鉴权**：`game_players`（允许 `mustChangePassword = true` 时调用）。
+- **说明**：返回玩家基础信息、总经验、当前等级、下一等级（含专属头衔覆写），以及作用于 `profile` 位置的扩展配置 `extra` / `extraDisplay`。
+
+**响应（`GamePlayer`）**
+
+```json
+{
+  "id": "ply000000000001",
+  "account": "player_001",
+  "displayName": "星尘",
+  "avatar": "avatar_abc123.webp",
+  "mustChangePassword": false,
+  "totalXp": 320,
+  "level": {
+    "id": "lvl000000000002",
+    "order": 2,
+    "name": "观星者",
+    "defaultName": "观星者",
+    "customTitle": null,
+    "minTotalXp": 100,
+    "visualConfig": {}
+  },
+  "nextLevel": {
+    "id": "lvl000000000003",
+    "order": 3,
+    "name": "引路人",
+    "defaultName": "引路人",
+    "customTitle": null,
+    "minTotalXp": 500,
+    "visualConfig": {}
+  },
+  "extra": {},
+  "extraDisplay": []
+}
+```
+
+- 若玩家的 `game_player_stats` 记录尚未初始化，返回 `409 ACCOUNT_NOT_READY`。
+
+### PATCH `/api/questions/v1/me/profile` — 修改昵称或头像
+
+- **鉴权**：`game_players`（允许 `mustChangePassword = true` 时调用）。
+- **格式**：仅改昵称或移除头像时可传 `application/json`；上传头像时使用 `multipart/form-data`。不允许携带未列出的其他字段。
+
+**请求字段**
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `displayName` | `string` | 否 | 新昵称，去除首尾空白后 1～40 字符 |
+| `avatar` | `File` | 否 | 头像文件（`multipart/form-data`），仅允许单张 JPG / PNG / WebP，最大 2 MB |
+| `removeAvatar` | `boolean \| "true"` | 否 | 未上传新文件且为真时清空现有头像 |
+
+**响应**：返回更新后的完整 `GamePlayer` 对象。
+
+### POST `/api/questions/v1/me/change-password` — 玩家修改密码
+
+- **鉴权**：`game_players`（允许 `mustChangePassword = true` 时调用）。
+- **重试约束**：不走幂等命令，客户端不得在网络异常后自动重试。成功后服务端刷新 `tokenKey`、清除 `mustChangePassword`，并签发新令牌。
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `oldPassword` | `string` | 是 | 当前密码（1～72 字符） |
+| `password` | `string` | 是 | 新密码（10～71 字符，UTF-8 不超过 72 字节，不能与旧密码相同） |
+| `passwordConfirm` | `string` | 是 | 确认新密码，须与 `password` 一致 |
+
+**响应**
+
+```json
+{
+  "token": "<new-auth-token>",
+  "player": { "...GamePlayer" }
+}
+```
+
+- 旧密码错误返回 `400 INVALID_PASSWORD`。
+
+---
+
+## 首页聚合与首页信
+
+### GET `/api/questions/v1/home` — 获取首页聚合数据
+
+- **鉴权**：`game_players`（要求已完成首次改密）。响应头固定为 `Cache-Control: private, no-store`。
+- **说明**：一次返回当前玩家的已发布场次列表、奖品列表、可见通知列表，以及当前命中的首页信列表（最多 3 条，按 `priority` 降序、`updated` 降序、`id` 降序排列）。
+
+**响应（`GameHome`）**
+
+```json
+{
+  "assignments": { "items": [] },
+  "rewards": { "items": [] },
+  "notifications": { "items": [] },
+  "homeLetters": {
+    "items": [
+      {
+        "id": "hlt000000000001",
+        "template": "welcome",
+        "themeMode": "auto",
+        "badgeText": "限时开启",
+        "title": "欢迎来到赴星之约",
+        "subtitle": "新篇章已就绪",
+        "heroType": "lottie",
+        "heroUrl": "https://cdn.example.com/lottie/star.json",
+        "heroPosterUrl": "https://cdn.example.com/images/poster.png",
+        "heroLoop": true,
+        "content": "正文内容",
+        "buttonText": "立即查看",
+        "actionUrl": "/sessions",
+        "dismissible": true
+      }
+    ]
+  }
+}
+```
+
+语义区分：
+
+- `homeLetters` 字段**缺失**：后端未迁移首页信集合或读取降级，客户端应跳过首页信逻辑。
+- `homeLetters.items` 为 `[]`：集合就绪，当前没有满足展示条件的首页信。
+- 频次判定：`once` 仅展示 1 次；`daily` 按北京时间（UTC+8）自然日每天 1 次；`every_launch` 由客户端在单次应用会话内去重；`max_count` 同时校验已确认次数 `< maxCount` 与冷却小时数 `cooldownHours`。
+
+### POST `/api/questions/v1/home-letters/{id}/ack` — 提交首页信展示回执
+
+- **鉴权**：`game_players`。响应头固定为 `Cache-Control: private, no-store`。
+- **幂等**：相同玩家、信件与非空 `requestId` 重试时返回原回执，即使该次回执已用完展示次数。
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `action` | `"cta" \| "dismiss"` | 是 | 用户触发主按钮（`cta`）或关闭（`dismiss`） |
+| `requestId` | `string` | 否 | 幂等标识，最长 100 字符（建议每次展示生成固定值） |
+
+**响应（`HomeLetterAckResult`）**
+
+```json
+{
+  "id": "hlv000000000001",
+  "letterId": "hlt000000000001",
+  "viewCount": 1,
+  "lastViewedAt": "2026-12-10T01:30:00.000Z",
+  "lastAction": "cta",
+  "lastRequestId": "req-home-letter-001"
+}
+```
+
+- 首页信不存在、未发布、不在有效期、不在受众范围或不再满足频次时返回 `404 NOT_FOUND`。
+
+---
+
+## 奖品与通知
+
+### GET `/api/questions/v1/rewards` — 获取当前玩家奖品列表
+
+- **鉴权**：`game_players`。按 `-created,-id` 排序。
+
+**响应**：`{ "items": GameReward[] }`。
+
+关键字段说明：
+
+- `status`：`"available" | "redeemed" | "voided"`。
+- `claimDetails`：仅当 `status === "available"` 时对玩家返回专属领取信息（如柜码或核销备注）；已核销或作废时返回空字符串 `""`。
+- `snapshot`：发奖时固化的奖品快照，含 `id`、`name`、`image`、`description`、`claimMethod`（`staff` / `location` / `locker`）、`publicInstructions`。
+
+### GET `/api/questions/v1/notifications` — 获取当前玩家通知列表
+
+- **鉴权**：`game_players`。仅返回 `status === "sent"` 且未过期的通知，按回执 `-created,-id` 排序。
+
+**响应**：`{ "items": GameNotification[] }`，每项包含 `id`（通知 ID）、`title`、`content`、`popupTitle`、`buttonText`、`sentAt`、`readAt`（未读为空字符串）、`assignmentId`。
+
+### POST `/api/questions/v1/notifications/{id}/read` — 标记单条通知已读
+
+- **鉴权**：`game_players`。路径参数 `{id}` 为通知 ID。
+- **请求体**：空对象 `{}`。
+- **响应**：`{ "readAt": "2026-12-10T01:30:00.000Z" }`。若已读则保留原 `readAt`；回执不存在返回 `404 NOT_FOUND`。
+
+### POST `/api/questions/v1/notifications/read-all` — 批量标记通知已读
+
+- **鉴权**：`game_players`。不允许携带除 `ids` 以外的字段。
+
+**请求体（`GameNotificationReadAllInput`）**
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `ids` | `string[]` | 是 | 待标记的通知 ID 数组，去重后须非空，最多 `200` 条，每项最长 100 字符 |
+
+**响应（`GameNotificationReadAllResult`）**
+
+```json
+{
+  "items": [
+    { "id": "not000000000001", "readAt": "2026-12-10T01:30:00.000Z" }
+  ]
+}
+```
+
+- 仅处理属于当前玩家且处于可见未过期状态的通知；不匹配或已过期 ID 会被静默忽略。
+
+---
+
+## 玩家来信归档
+
+### GET `/api/questions/v1/mailbox/archive` — 分页查询来信归档
+
+- **鉴权**：`game_players`。只读查询，响应头 `Cache-Control: private, no-store`。
+
+**查询参数**
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `category` | `"star_letters" \| "session_clues"` | 是 | `star_letters` 为星海信笺归档；`session_clues` 为已通关多关卡场次的本场组合线索归档 |
+| `limit` | `integer` | 否 | 每页条数，默认 `24`，范围 `1～50` |
+| `cursor` | `string` | 否 | 上一页返回的加密游标（最长 256 字符），绑定当前玩家、分类与 `tokenKey` |
+
+**响应（`MailboxArchivePage`）**
+
+当 `category = "star_letters"` 时：
+
+```json
+{
+  "category": "star_letters",
+  "items": [
+    {
+      "id": "asg000000000001:nar000000000001",
+      "assignmentId": "asg000000000001",
+      "contentId": "nar000000000001",
+      "title": "星海信笺",
+      "description": "摘要文字（最多 240 字）",
+      "sessionTitle": "第一章 · 启程",
+      "sentAt": "2026-12-09T12:00:00.000Z",
+      "origin": "grant"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+- `origin`：`"grant"`（场次线索解锁的信件/祝福）或 `"finale"`（场次完成目标指向的叙事）。阅读正文时沿用 `GET /api/questions/v1/assignments/{assignmentId}/narratives/{contentId}`。
+
+当 `category = "session_clues"` 时，每项为 `SessionClueArchiveItem`（含 `id`、`assignmentId`、`clueId`、`sessionTitle`、`title`、`unlockedAt`）。游标失效或被篡改时返回 `400 INVALID_INPUT`。
+
+### GET `/api/questions/v1/mailbox/session-clues/{assignmentId}` — 读取场次组合线索详情
+
+- **鉴权**：`game_players`。响应头 `Cache-Control: private, no-store`。
+- **说明**：重新校验当前玩家对该已完成多关卡场次的归属与场次发布状态，返回对应的 `session_completed` 文字组合线索详情。
+
+**响应（`SessionClueArchiveDetail`）**
+
+```json
+{
+  "item": {
+    "id": "asg000000000001:clu000000000001",
+    "assignmentId": "asg000000000001",
+    "clueId": "clu000000000001",
+    "sessionTitle": "第一章 · 启程",
+    "title": "本场线索",
+    "unlockedAt": "2026-12-09T12:00:00.000Z"
+  },
+  "clue": { "...GameClue" }
+}
+```
+
+- 无权查看、场次已下线或无符合条件组合线索时返回 `404 NOT_FOUND`。

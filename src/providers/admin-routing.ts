@@ -19,6 +19,7 @@ export const adminResources = [
   ["extras", "扩展配置"],
   ["audit", "操作记录"],
   ["resource_manager", "资源管理"],
+  ["api-docs", "接口文档"],
   ["profile", "我的账号"],
   ["admin-accounts", "后台账号"],
 ].map(([name, label]) => ({ name, list: `/${name}`, meta: { label } }));

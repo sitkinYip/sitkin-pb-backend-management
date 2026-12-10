@@ -1,0 +1,283 @@
+# 玩家运营、场次下发与奖品投放
+
+本文档覆盖后台日常现场运营接口：玩家账号与等级管理、场次下发与现场干预、奖品定义与核销、站内通知、首页信管理及短链邀请函管理。除 `GET /admin/home-letters` 允许 `auditor` 只读外，其余均需 `operator` 或 `superadmin` 权限。
+
+## 玩家账号与成长等级
+
+### POST `/api/questions/v1/admin/players` — 创建玩家账号
+
+- **幂等**：`requestId`（命令键 `create-player`）。同步初始化 `game_player_stats`（`totalXp = 0`）并设 `mustChangePassword = true`。
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `requestId` | `string` | 是 | 幂等标识 |
+| `account` | `string` | 是 | 登录账号，3～32 位 `[a-z0-9._-]`，以字母或数字开头（自动转小写，重复返回 `409 ACCOUNT_EXISTS`） |
+| `displayName` | `string` | 是 | 玩家昵称（1～40 字符） |
+| `password` | `string` | 是 | 初始密码（10～71 字符，UTF-8 ≤ 72 字节） |
+
+**响应**：`{ "id": "<playerId>" }`。
+
+### POST `/api/questions/v1/admin/players/{id}/actions` — 玩家账号状态、密码与经验干预
+
+- **幂等**：`requestId`（命令键 `player-action:{id}`）。
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `requestId` | `string` | 是 | 幂等标识 |
+| `action` | `"disable" \| "enable" \| "reset_password" \| "adjust_xp"` | 是 | 操作类型 |
+| `reason` | `string` | 是 | 操作原因（1～1000 字符） |
+| `password` | `string` | `reset_password` 必填 | 新初始密码（10～71 字符），重置后刷新 `tokenKey` 并强制玩家重新改密 |
+| `delta` | `integer` | `adjust_xp` 必填 | 经验增减值（`-1,000,000～1,000,000`），调整后总经验不能小于 `0`，同步写入 `game_xp_ledger` |
+
+- `disable` 与 `enable` 均会刷新 `tokenKey` 使旧会话失效。
+- **响应**：`{ "id": "<playerId>" }`。
+
+### POST `/api/questions/v1/admin/ranks` — 全量保存成长等级与经验阈值
+
+- **幂等**：`requestId`（命令键 `save-ranks`）。
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `requestId` | `string` | 是 | 幂等标识 |
+| `reason` | `string` | 是 | 调整原因（1～1000 字符） |
+| `levels` | `Array<{ id?, name, minTotalXp, visualConfig? }>` | 是 | 最多 100 级；第一级 `minTotalXp` 必须为 `0`，后续严格递增；已有等级不可删除或调换顺序 |
+
+**响应**：`{ "changed": <等级总数> }`。
+
+---
+
+## 场次下发与现场干预
+
+### GET `/api/questions/v1/admin/assignments` — 获取全部场次任务列表
+
+- **说明**：按 `-created,-id` 返回全量任务摘要。
+- **响应**：`{ "items": AdminAssignmentSummary[] }`（在 `GameAssignmentSummary` 基础上附加 `sessionStatus`）。
+
+### POST `/api/questions/v1/admin/assignments` — 批量下发场次任务
+
+- **幂等**：`requestId`（命令键 `assign`）。仅允许下发 `status = "published"` 的场次。
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `requestId` | `string` | 是 | 幂等标识 |
+| `sessionId` | `string` | 是 | 已发布的场次 ID |
+| `target` | `"all" \| "selected"` | 是 | `all` 为当前全部有效玩家快照；`selected` 为指定玩家 |
+| `playerIds` | `string[]` | `selected` 必填 | 玩家 ID 数组（去重后非空，最多 1000 人） |
+| `startsAt` / `endsAt` | `string` | 否 | 开放起止时间（带时区 ISO，二者均有值时 `endsAt > startsAt`） |
+| `order` | `integer` | 否 | 展示顺序（默认 `0`） |
+| `reissueCompleted` | `boolean` | 否 | 默认跳过已完成同系列场次的玩家；传 `true` 时允许重新下发 |
+
+- 同系列下已有 `assigned` 或 `active` 任务的玩家会被跳过（`skipped_active`）；停用玩家标记为 `skipped_disabled`；下发成功自动触发旅途推送入队。
+- **响应（`AssignmentBatchResult`）**：返回 `target`、`recipientIds` 与逐人结果数组 `results`（含 `playerId`、`status`、成功时的 `assignmentId`）。
+
+### GET `/api/questions/v1/admin/assignments/{id}` — 查看任务完整进度与题面
+
+- **响应（`AdminAssignment`）**：以特权视图返回任务详情（展示全部关卡题面、小游戏完整配置含 `minDurationMs`，以及 `sessionStatus`），不受未入场隐藏限制。
+
+### POST `/api/questions/v1/admin/assignments/{id}/actions` — 现场干预单个任务
+
+- **幂等**：`requestId`（命令键 `assignment-action:{id}`）。执行与重放前均要求关联场次为 `published`。
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `requestId` | `string` | 是 | 幂等标识 |
+| `action` | `"cancel" \| "extend" \| "unlock_clue" \| "clear_penalty" \| "complete_level"` | 是 | 撤回、延时、手动解锁线索、清除锁定/冷却、人工代通关 |
+| `reason` | `string` | 是 | 现场操作原因（1～1000 字符） |
+| `endsAt` | `string` | `extend` 必填 | 新截止时间（带时区 ISO，可为空字符串表示取消截止；非空须晚于当前时间及 `startsAt`） |
+| `clueId` | `string` | `unlock_clue` 必填 | 属于当前场次的线索 ID（要求任务已入场且未取消） |
+| `sessionLevelId` | `string` | `clear_penalty` / `complete_level` 必填 | 关卡 ID（要求任务状态为 `active`；`complete_level` 须按关卡顺序执行，自动发放经验、奖励并解锁线索） |
+
+**响应**：`{ "id": "<assignmentId>" }`。
+
+### GET `/api/questions/v1/admin/assignments/{id}/submissions` — 查看任务答题提交记录
+
+- **说明**：按 `-created,-id` 返回该任务下全部提交记录。
+- **响应**
+
+```json
+{
+  "items": [
+    {
+      "id": "sub000000000001",
+      "sessionLevel": "slv000000000001",
+      "answer": "星海",
+      "result": "correct",
+      "submittedAt": "2026-12-10 01:30:00.000Z",
+      "meta": {
+        "outcome": "passed",
+        "score": 420,
+        "serverDurationMs": 18500,
+        "attemptId": "att000000000001"
+      }
+    }
+  ]
+}
+```
+
+- 仅小游戏提交会包含 `meta`（含服务端计算的 `serverDurationMs` 与内部票据记录 `attemptId`）。
+
+---
+
+## 奖品定义与发奖核销
+
+### POST `/api/questions/v1/admin/rewards` — 创建奖品定义
+
+- **幂等**：`requestId`（命令键 `save-reward:new`）。
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `requestId` | `string` | 是 | 幂等标识 |
+| `name` | `string` | 是 | 奖品名称（1～200 字符） |
+| `claimMethod` | `"staff" \| "location" \| "locker"` | 是 | 领取方式：工作人员核销、指定地点领取、寄存柜领取 |
+| `image` | `string` | 否 | 奖品图安全 URL |
+| `description` | `string` | 否 | 奖品说明（最长 2000 字符） |
+| `publicInstructions` | `string` | 否 | 公共领取指引（最长 4000 字符，勿填个人柜码） |
+| `active` | `boolean` | 否 | 默认 `true` |
+
+**响应**：`{ "id": "<rewardId>" }`。
+
+### PATCH `/api/questions/v1/admin/rewards/{id}` — 更新奖品定义
+
+- **幂等**：`requestId`（命令键 `save-reward:{id}`）。请求体与创建一致；不影响已发放奖品的固化快照。返回 `{ "id" }`。
+
+### GET `/api/questions/v1/admin/grants` — 获取全部奖品发放记录
+
+- **说明**：按 `-created,-id` 返回 `{ "items": GameReward[] }`（管理端视图在任意状态下均保留 `claimDetails`）。
+
+### POST `/api/questions/v1/admin/grants` — 人工发放奖品
+
+- **幂等**：`requestId`（命令键 `manual-grant`）。
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `requestId` | `string` | 是 | 幂等标识 |
+| `playerId` | `string` | 是 | 玩家 ID |
+| `rewardId` | `string` | 是 | 奖品定义 ID |
+| `quantity` | `integer` | 否 | 发放数量（`1～100`，默认 `1`） |
+| `reason` | `string` | 是 | 发奖原因（1～1000 字符） |
+
+**响应**：`{ "id": "<grantId>" }`。
+
+### POST `/api/questions/v1/admin/grants/{id}/actions` — 核销、撤销、作废或维护领取信息
+
+- **幂等**：`requestId`（命令键 `reward-action:{id}`）。
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `requestId` | `string` | 是 | 幂等标识 |
+| `action` | `"redeem" \| "undo_redeem" \| "void" \| "claim_details"` | 是 | 核销（需 `available`）、撤销核销（需 `redeemed`）、作废（需 `available`）、修改专属领取信息（需 `available`） |
+| `reason` | `string` | 是 | 操作原因（1～1000 字符） |
+| `claimDetails` | `string` | 仅 `claim_details` 使用 | 仅该玩家待领取时可见的专属信息（最长 4000 字符） |
+
+**响应**：`{ "id": "<grantId>" }`。状态不符返回 `409 REWARD_NOT_AVAILABLE` 或 `409 INVALID_STATE`。
+
+---
+
+## 站内通知、首页信与短链邀请函
+
+### GET `/api/questions/v1/admin/notifications` — 列出已发通知
+
+- **响应**：按 `-created,-id` 返回 `{ "items": Array<{ id, title, content, status, sentAt, expiresAt, messagePurpose }> }`。
+
+### POST `/api/questions/v1/admin/notifications` — 发送站内通知
+
+- **幂等**：`requestId`（命令键 `send-notification`）。
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `requestId` | `string` | 是 | 幂等标识 |
+| `title` | `string` | 是 | 通知标题（1～200 字符） |
+| `content` | `string` | 是 | 通知正文（1～16000 字符） |
+| `target` | `"all" \| "selected" \| "session"` | 是 | 接收范围 |
+| `messagePurpose` | `"announcement" \| "journey" \| "personal_journey"` | 否 | 默认 `announcement`；`journey` 要求 `target = "session"`；`personal_journey` 要求 `target = "selected"` 且至少含一位有效玩家 |
+| `playerIds` | `string[]` | `selected` 必填 | 最多 1000 个玩家 ID |
+| `sessionId` | `string` | `session` 必填 | 关联场次 ID（向该场次下所有非取消任务的去重有效玩家发送） |
+| `popupTitle` | `string` | 否 | 弹窗标题（最长 500 字符） |
+| `buttonText` | `string` | 否 | 按钮文字（默认“知道了”，最长 100 字符） |
+| `expiresAt` | `string` | 否 | 过期时间（带时区 ISO） |
+
+**响应**：`{ "id": "<notificationId>", "recipientIds": string[] }`。
+
+### POST `/api/questions/v1/admin/notifications/{id}/withdraw` — 撤回通知
+
+- **幂等**：`requestId`（命令键 `withdraw:{id}`）。
+- **请求体**：`{ "requestId": "...", "reason": "撤回原因（1～1000字符）" }`。
+- **响应**：`{ "id": "<notificationId>" }`。将通知状态置为 `withdrawn`，玩家列表不再返回。
+
+### GET `/api/questions/v1/admin/home-letters` — 列出首页信配置与触达统计
+
+- **鉴权**：`auditor` / `operator` / `superadmin`（审计员只读）。未迁移返回 `409 BACKEND_NOT_READY`。
+- **响应**：按 `-priority,-updated,-id` 返回 `{ "items": AdminHomeLetter[] }`，含 `version`（SHA-256 并发指纹）、`reachedPlayers` 与 `totalViews`。
+
+### POST `/api/questions/v1/admin/home-letters` — 创建首页信
+
+- **幂等**：提供 `requestId` 时启用幂等命令（命令键 `home-letter:POST:create`）。不允许额外字段。
+- **请求体（`AdminHomeLetterInput`）**：`title`（1～80 字符）必填；其余字段均有默认值（`status: "draft"`、`template: "welcome"`、`themeMode: "auto"`、`heroType: "none"`、`audienceType: "all"`、`frequencyType: "once"`、`dismissible: true`、`priority: 0`）。
+  - `heroType` 为 `image` / `video` / `lottie` 时 `heroUrl` 必填；仅 `video` / `lottie` 保留 `heroPosterUrl` 与 `heroLoop`。
+  - `audienceType = "selected"` 时 `recipientIds` 须为非空且全部存在的玩家 ID 列表。
+  - `frequencyType = "max_count"` 时 `maxCount >= 1`、`cooldownHours >= 0`。
+  - `startsAt` / `endsAt` 须为严格 ISO 带时区格式，且 `endsAt > startsAt`。
+- **响应**：`{ "id": "<letterId>", "version": "<sha256>" }`。
+
+### PATCH `/api/questions/v1/admin/home-letters/{id}` — 编辑、发布或归档首页信
+
+- **幂等与并发**：可选 `requestId`（命令键 `home-letter:PATCH:{id}`）与 `expectedVersion`（冲突返回 `409 VERSION_CONFLICT`）。省略字段保留原值，空字符串清空选填文案/链接/时间。
+- **响应**：`{ "id": "<letterId>", "version": "<sha256>" }`。
+
+### DELETE `/api/questions/v1/admin/home-letters/{id}` — 删除或归档首页信
+
+- **请求体限制**：上限 `16,384 B`，仅允许 `{ "reason"?, "expectedVersion"?, "requestId"? }`。
+- **规则**：若该首页信已有玩家回执记录，则转为 `archived` 保留统计数据；无回执记录时永久删除记录。
+- **响应**：`{ "id": "<letterId>", "status": "archived" | "deleted" }`。
+
+### GET `/api/questions/v1/admin/invitations` — 列出短链邀请函
+
+- **查询参数**：可选 `player`（玩家 ID，仅允许 `[A-Za-z0-9_-]`，按玩家筛选）。
+- **响应（`AdminInvitationList`）**：按 `-updated,-id` 返回 `{ "invitations": AdminInvitationItem[] }`，关联带出 `playerAccount`、`playerNickname`、`sessionTitle`。
+
+### POST `/api/questions/v1/admin/invitations` — 创建短链邀请函
+
+- **请求体（`AdminInvitationInput`）**：不允许额外字段；`recipient` 与别名 `to` 不能同时提交。
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `theme` | `"aurora" \| "letter" \| "frost"` | 是 | 邀请函风格 |
+| `status` | `"active" \| "disabled"` | 否 | 默认 `active` |
+| `recipient` / `to` | `string` | 否 | 受邀人称呼（≤ 32 字符） |
+| `title` | `string` | 否 | 主标题（≤ 40 字符） |
+| `note` | `string` | 否 | 专属寄语（≤ 160 字符） |
+| `meta` | `string` | 否 | 时间/地点/落款（≤ 48 字符） |
+| `cta` | `string` | 否 | 按钮文案（≤ 18 字符） |
+| `player` | `string` | 否 | 关联玩家 ID |
+| `assignment` | `string` | 否 | 关联任务 ID（须未取消、场次为 `published`，且归属一致） |
+
+- 服务端自动生成 10 位唯一短码 `code` 并写入审计。
+- **响应**：返回新建的 `AdminInvitationItem`。
+
+### PATCH `/api/questions/v1/admin/invitations/{id}` — 编辑短链邀请函
+
+- **请求体（`AdminInvitationPatchInput`）**：至少提交一个可修改字段。缺省字段保留原值；传 `""` 可清空可选文案或关系，`null` 无效。
+- **响应**：返回更新后的 `AdminInvitationItem`。
+
+### DELETE `/api/questions/v1/admin/invitations/{id}` — 删除短链邀请函
+
+- **规则**：不接受请求体，删除记录并写入 `delete_invitation` 审计。
+- **响应**：`{ "id": "<invitationId>" }`。

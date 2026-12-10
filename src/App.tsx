@@ -14,9 +14,9 @@ import routerProvider, {
   DocumentTitleHandler,
   UnsavedChangesNotifier,
 } from "@refinedev/react-router";
-import { App as AntdApp } from "antd";
+import { App as AntdApp, Spin } from "antd";
 import { BrowserRouter, matchRoutes, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
-import { useMemo, useSyncExternalStore } from "react";
+import { lazy, Suspense, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { TOptions } from "i18next";
 import { Header } from "./components/header";
@@ -34,6 +34,8 @@ import { PushSettingsPage } from "./game/PushSettingsPage";
 import { ProgressWatchesPage } from "./game/ProgressWatchesPage";
 import { ResourceManager } from "./pages/resourceManager";
 import { LoginRoute } from "./pages/login";
+
+const ApiDocsPage = lazy(() => import("./pages/api-docs/ApiDocsPage"));
 import { authProvider } from "./providers/auth";
 import { ADMIN_HOME, ADMIN_LOGIN, adminResources } from "./providers/admin-routing";
 import { canOpenAdminPage, type SessionRole } from "./providers/admin-roles";
@@ -137,6 +139,20 @@ function App() {
                   <Route
                     path="/resource_manager"
                     element={<ResourceManager />}
+                  />
+                  <Route
+                    path="/api-docs"
+                    element={
+                      <Suspense
+                        fallback={
+                          <div className="admin-api-loading" role="status">
+                            <Spin size="small" /> 正在加载接口文档…
+                          </div>
+                        }
+                      >
+                        <ApiDocsPage />
+                      </Suspense>
+                    }
                   />
                   <Route path="/extras" element={<ExtraConfigPage />} />
                   <Route path="/profile" element={<AdminProfilePage />} />

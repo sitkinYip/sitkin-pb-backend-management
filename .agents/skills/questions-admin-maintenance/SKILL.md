@@ -14,10 +14,10 @@ description: 维护 Sitkin 答题后台仓库的代码与文档时使用，包�
 | 模式 | 主要位置 | 必读资料 | 最低验证 |
 | --- | --- | --- | --- |
 | 管理 UI、表单、样式 | `../../../src/`、`../../../tests/` | `../../../docs/admin-ui-engineering-standards.md` | `pnpm test:admin`、类型检查、构建、响应式视觉检查 |
-| hooks、权限、业务规则 | `../../../backend/pb_hooks/` | `../../../backend/README.md` | `pnpm test:backend`、目标镜像隔离验证 |
+| hooks、权限、业务规则 | `../../../backend/pb_hooks/` | `../../../backend/README.md`、`../../../docs/api/README.md` | `pnpm test:backend`、`pnpm test:admin`（含接口文档覆盖检查）、目标镜像隔离验证 |
 | 集合、字段、索引 | `../../../backend/pb_migrations/` | `../../../backend/README.md`、`../../../docs/backend-release-safety.md` | 空库迁移、旧库恢复副本、重启持久化 |
 | 共享协议、跨端行为 | `../../../backend/contracts/game.ts`、`../../../../questions-web` | `../../../docs/project-maintenance-and-release.md` | 同步协议并验证所有受影响消费者 |
-| 管理端静态发布 | `../../../.github/workflows/deploy.yml`、`../../../src/` | `../../../docs/project-maintenance-and-release.md` | 管理端完整检查；用户明确要求后才 push |
+| 管理端静态发布 | `../../../.github/workflows/deploy.yml`、`../../../src/`、`../../../docs/api/` | `../../../docs/project-maintenance-and-release.md`、`../../../docs/api/README.md` | 管理端完整检查；用户明确要求后才 push |
 | 后端发布程序、计划和制品 | `../../../backend/scripts/release-*.mjs`、`../../../backend/deploy/1panel/` | `../../../docs/pocketbase-release-program.md`、`../../../docs/backend-release-safety.md` | 无网络失败闭锁测试、Python 3.6 语法、目标架构 CI/隔离出包 |
 | 生产 PocketBase / SQLite | 1Panel、生产容器或 `pb_data` | 使用 `questions-pocketbase-production` | 仅在同一任务还修改仓库时保留本 Skill |
 
@@ -28,6 +28,7 @@ description: 维护 Sitkin 答题后台仓库的代码与文档时使用，包�
 - 管理端本地默认连接线上 API。本地页面写操作会修改真实数据；写入验收必须显式指向隔离 PocketBase，或由用户单独批准专用生产对象。
 - 权限、结算、经验、奖励、核销、内容引用和幂等由服务端保证。隐藏按钮、只读表单和前端校验只改善体验，不是安全边界。
 - `../../../backend/contracts/game.ts` 是共享协议源。修改后在仓库根运行 `node backend/scripts/sync-contracts.mjs`；无法检查相邻玩家端时，明确记录未验证项，不假装已同步。
+- `../../../docs/api/` 是后端 HTTP 接口文档的单一事实源，构建时随管理端打包至 `/api-docs` 静态发布，不写入 PocketBase 数据库。新增、调整或废弃后端路由、参数、错误码或权限时，须在同一轮改动中同步更新对应分类 Markdown，并运行 `pnpm test:admin` 通过路由覆盖测试。文档内不得写入真实密码、Token、柜码或玩家数据。
 - 已执行迁移不可修改。新结构使用新的增量迁移；测试只使用临时数据目录，不挂载生产 `pb_data`。
 - 代码修改、commit、push、静态站部署、生产连接、迁移、业务数据写入和真实账号验收分别授权；一种授权不自动包含另一种。
 - `push main` 只部署管理端静态文件，不发布 hooks、PocketBase 镜像或数据库迁移。

@@ -269,7 +269,7 @@ node scripts/import-content.mjs /absolute/private-backup-directory/converted-gam
 
 ## 维护与验收
 
-修改协议后执行 `node scripts/sync-contracts.mjs`；同步两端时，两个仓库须保持相邻目录。只检出管理端的 CI 使用 `node scripts/sync-contracts.mjs --check --admin-only`，不要求另一个仓库存在。业务规则在 `rules.js` / `gameplay.js` / `admin.js` 维护，页面不得另算经验、通过状态或领取权益。新增迁移使用新文件，不修改已执行迁移。
+修改协议后执行 `node scripts/sync-contracts.mjs`；同步两端时，两个仓库须保持相邻目录。只检出管理端的 CI 使用 `node scripts/sync-contracts.mjs --check --admin-only`，不要求另一个仓库存在。增删改后端路由、参数、错误码或权限时，同步更新 `../docs/api/` 中对应分类的接口文档并运行 `pnpm test:admin` 确认覆盖校验通过。业务规则在 `rules.js` / `gameplay.js` / `admin.js` 维护，页面不得另算经验、通过状态或领取权益。新增迁移使用新文件，不修改已执行迁移。
 
 管理员操作顺序：等级 → 题目/叙事草稿 → 题目分组与匹配模式 → 发布 → 题目通用线索 → 场次编排 → 发布 → 创建玩家 → 下发 → 实时进度 → 奖品核销。题目归类、通用线索与已发布场次展示修改都必须填写原因并通过版本指纹防并发覆盖。所有现场干预必须填写原因，误核销用撤销核销保留审计，不删除原奖品记录。
 

@@ -12,6 +12,7 @@
 | PocketBase 后端 | `backend/pb_hooks/` | API、身份权限、内容约束、判题、经验、奖励、线索和审计 |
 | 数据库定义 | `backend/pb_migrations/` | 集合、字段、索引、规则和增量迁移 |
 | 共享协议 | `backend/contracts/game.ts` | 管理端与玩家端共用的接口类型和常量源 |
+| 接口文档 | `docs/api/`、`src/pages/api-docs/` | 全部后端 HTTP 接口的分类 Markdown 单一事实源，构建时随管理端静态发布至 `/api-docs` |
 | 后端测试与打包 | `backend/tests/`、`backend/scripts/`、`backend/deploy/` | 隔离集成测试、镜像验证、恢复演练和 1Panel 发布材料 |
 | 玩家端 | 相邻仓库 `questions-web` | 玩家答题、历史、线索和奖品展示，独立构建与发布 |
 
@@ -152,10 +153,11 @@ pnpm build
 
 ## 文档治理
 
-文档分成三类：
+文档分成四类：
 
 - 长期规范：本文、UI 工程规范、后端发布安全规范。只在规则变化时更新，不硬编码“最近镜像”。
 - 当前状态：`current-production.md`、根 README 和后端 README。组件发布、功能激活或当前基线变化后更新。
+- 接口文档：`docs/api/` 下的分类 Markdown 文档及索引。以 `backend/pb_hooks/` 与 `backend/contracts/` 为唯一事实源；任何后端路由、参数、错误码或权限变更须同步更新对应分类文档，并通过 `pnpm test:admin` 路由覆盖校验，随管理端 `push main` 静态发布，不写入数据库。
 - 日期审计：`docs/*deployment-YYYYMMDD.md`。保留当时授权、哈希、备份、验收与未执行事项，后续上线不改写原事实。
 
 生产发布收尾至少同步：当前状态指针、根和后端 README、`compose.production.yaml` 镜像、功能说明、日期 deployment 记录，以及版本专属操作单的“已完成 / 不可复用”状态。

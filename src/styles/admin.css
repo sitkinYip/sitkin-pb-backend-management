@@ -1422,3 +1422,11 @@ select {
     animation-duration: 0.01ms !important;
   }
 }
+.admin-api-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 180px;
+  color: var(--admin-muted);
+}

@@ -14,6 +14,7 @@ import {
   TrophyOutlined,
   AuditOutlined,
   FolderOpenOutlined,
+  ApiOutlined,
   BellOutlined,
   SettingOutlined,
   UserOutlined,
@@ -39,6 +40,7 @@ const icons = [
   <SettingOutlined />,
   <AuditOutlined />,
   <FolderOpenOutlined />,
+  <ApiOutlined />,
   <UserOutlined />,
   <IdcardOutlined />,
 ];

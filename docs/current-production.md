@@ -1,5 +1,18 @@
 # 当前生产状态
 
+2026-12-09 14:18:05 +08:00，首页信与星海信笺新样式后端 `home-letters-20261209` 进入 `recorded` revision 15。14:18:47–14:19:16 的独立只读复核通过，根发布材料校验一致，无未决发布操作或阻塞。 [首页信与星海信笺新样式发布记录](home-letters-deployment-20261209.md)
+
+| 组件 | 当前状态 |
+| --- | --- |
+| PocketBase | `questions-pocketbase:0.40.1-home-letters-20261209-amd64`（config digest `sha256:06b85f79a0a36156bc2d4619baaed84278eb26c67398dd079d033be7d6b44a80`），新增独立首页信聚合下发/幂等回执/管理 CRUD 接口，并扩展星海信笺三款新样式（`aurora`/`editorial`/`celestial`）与 `coverImageUrl` |
+| 数据库 | `1796600000_home_letters.js` 入账一次。24 条迁移账本、51 个集合、56 张表；定稿验收时私有 `game_home_letters`、`game_home_letter_views` 均为 0 行（休眠态） |
+| 运行状态 | 同一目标容器健康且零重启，连续健康探针均退出 0。HTTPS 健康 200，13 项匿名 GET 边界（含新增 `/admin/home-letters`）及 `/home-letters/{id}/ack`、`/minigame/start` 匿名 POST 均为 401，不存在邀请短码为 404 + `Cache-Control: no-store` |
+| 正式 Push | 沿用 `harmony-push-production-v3` 及专用只读密钥挂载 |
+| 管理端与玩家端 | 管理端 `https://vae.sitkin.top/` 已随 `f5c283d` 完成静态发布并逐字节核对 JS/CSS 产物，包含「首页信」管理页、Alist Lottie 上传预览与星海信笺新样式配置。玩家端 Web 预览版（`questions-next`）与正式玩家端按各自 CI/发布流程独立验收 |
+| 首页信与新样式激活 | 后端与管理端已就绪，两张首页信私有表保持 0 行休眠；正式首页信投放与新三款信笺内容录入待客户端发布就绪后按需激活 |
+
+## 2026-12-07 18:44 H5 小游戏库控制面历史快照
+
 2026-12-07 18:44:55 +08:00，H5 小游戏库控制面后端 `minigame-library-20261207` 进入 `recorded` revision 15。18:45:24–18:46:39 的独立只读复核通过，根发布材料校验一致，无未决发布操作或阻塞。 [H5 小游戏库发布记录](minigame-library-deployment-20261207.md)
 
 | 组件 | 当前状态 |

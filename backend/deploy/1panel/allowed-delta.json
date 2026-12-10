@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
   "verifier": "additive-empty-collections-v1",
-  "newMigrationFiles": ["1796500000_minigame_library.js"],
+  "newMigrationFiles": ["1796600000_home_letters.js"],
   "newCollections": [
-    { "name": "game_minigame_releases", "requirePrivate": true },
-    { "name": "game_minigames", "requirePrivate": true }
+    { "name": "game_home_letter_views", "requirePrivate": true },
+    { "name": "game_home_letters", "requirePrivate": true }
   ],
   "newSchemaObjects": [
-    { "type": "index", "name": "idx_game_minigame_releases_minigame_created", "table": "game_minigame_releases" },
-    { "type": "index", "name": "idx_game_minigame_releases_slug_hash", "table": "game_minigame_releases" },
-    { "type": "index", "name": "idx_game_minigames_slug", "table": "game_minigames" },
-    { "type": "index", "name": "sqlite_autoindex_game_minigame_releases_1", "table": "game_minigame_releases" },
-    { "type": "index", "name": "sqlite_autoindex_game_minigames_1", "table": "game_minigames" },
-    { "type": "table", "name": "game_minigame_releases", "table": "game_minigame_releases" },
-    { "type": "table", "name": "game_minigames", "table": "game_minigames" }
+    { "type": "index", "name": "idx_game_home_letter_views_letter_updated", "table": "game_home_letter_views" },
+    { "type": "index", "name": "idx_game_home_letter_views_player_letter", "table": "game_home_letter_views" },
+    { "type": "index", "name": "idx_game_home_letters_delivery", "table": "game_home_letters" },
+    { "type": "index", "name": "sqlite_autoindex_game_home_letter_views_1", "table": "game_home_letter_views" },
+    { "type": "index", "name": "sqlite_autoindex_game_home_letters_1", "table": "game_home_letters" },
+    { "type": "table", "name": "game_home_letter_views", "table": "game_home_letter_views" },
+    { "type": "table", "name": "game_home_letters", "table": "game_home_letters" }
   ],
-  "emptyTables": ["game_minigame_releases", "game_minigames"]
+  "emptyTables": ["game_home_letter_views", "game_home_letters"]
 }

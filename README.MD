@@ -68,6 +68,8 @@ pnpm build                        # 生成 dist/，无需 Docker
 
 同日 18:44，H5 小游戏库控制面（`minigame-library-20261207`）及管理端「小游戏库」完成生产发布与只读验收，新增私有 `game_minigames`、`game_minigame_releases` 台账集合，支持统一管理 OSS 产物版本与题库两级联动选择。 [H5 小游戏库发布记录](docs/minigame-library-deployment-20261207.md)
 
+2026-12-09 14:18，首页信与星海信笺新样式后端（`home-letters-20261209`）及管理端「首页信」与 Alist Lottie 上传完成生产发布与只读验收，新增私有 `game_home_letters`、`game_home_letter_views` 集合（定稿时保持 0 行休眠），并扩展星海信笺三款新样式与 `coverImageUrl`。 [首页信与星海信笺新样式发布记录](docs/home-letters-deployment-20261209.md)
+
 ## 后端源码与可选验收
 
 `backend/` 是线上后端的可维护源码，包含数据库迁移、服务端判题/经验/奖品逻辑、协议和测试，不能当作临时数据删除。

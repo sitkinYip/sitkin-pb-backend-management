@@ -1,5 +1,7 @@
 # Questions 游戏后端
 
+2026-12-14 17:40:13 +08:00，归档日期展示后端 `archive-dates-20261214` 已定稿，状态为 `recorded` revision 15。原始解锁和核销时间、排序及权限不变。定稿时新增的私有日期表为空。 [来信与收藏日期展示发布记录](../docs/archive-dates-deployment-20261214.md)
+
 2026-12-09 14:18:05 +08:00，首页信与星海信笺新样式后端 `home-letters-20261209` 进入 `recorded` revision 15。纯加性迁移新增私有 `game_home_letters`、`game_home_letter_views` 集合，最终只读验收两张新表均为 0 行、13 项匿名 GET 认证探针均为 401。此前 2026-12-07 已完成 H5 小游戏库控制面 `minigame-library-20261207` 与小游戏题型后端 `minigame-questions-r2-20261207`。 [当前生产状态](../docs/current-production.md)
 
 固定 PocketBase **0.40.1**，原生 JS hooks + SQLite 事务，无额外常驻 Node 服务。Node 24 仅用于开发、测试和部署辅助脚本。api.sitkin.top 代理到 `questions-game-v1` 的 127.0.0.1:8090，生产保持 `--automigrate=false`。下方 v1/v1.1 初始化步骤是历史参考，不得再次初始化现有库或对旧实例执行新迁移。

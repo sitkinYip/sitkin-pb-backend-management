@@ -70,6 +70,8 @@ pnpm build                        # 生成 dist/，无需 Docker
 
 2026-12-09 14:18，首页信与星海信笺新样式后端（`home-letters-20261209`）及管理端「首页信」与 Alist Lottie 上传完成生产发布与只读验收，新增私有 `game_home_letters`、`game_home_letter_views` 集合（定稿时保持 0 行休眠），并扩展星海信笺三款新样式与 `coverImageUrl`。 [首页信与星海信笺新样式发布记录](docs/home-letters-deployment-20261209.md)
 
+2026-12-14 17:40:13 +08:00，归档日期展示后端 `archive-dates-20261214` 已定稿，状态为 `recorded` revision 15。原始解锁和核销时间、排序及权限不变。定稿时新增的私有日期表为空。 [来信与收藏日期展示发布记录](docs/archive-dates-deployment-20261214.md)
+
 ## 后端源码与可选验收
 
 `backend/` 是线上后端的可维护源码，包含数据库迁移、服务端判题/经验/奖品逻辑、协议和测试，不能当作临时数据删除。

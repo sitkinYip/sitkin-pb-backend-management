@@ -1,9 +1,11 @@
 # 归档日期展示增量升级操作单
 
-<!-- release-status: pending -->
+<!-- release-status: completed -->
 <!-- release-id: archive-dates-20261214 -->
 <!-- source-image: questions-pocketbase:0.40.1-home-letters-20261209-amd64 -->
 <!-- target-image: questions-pocketbase:0.40.1-archive-dates-20261214-amd64 -->
+
+**本次升级已完成，不可复用。** 2026-12-14 17:40:13 +08:00 进入 `recorded` revision 15。下文为本次受审核的操作单，原始待执行版本与允许差异已冻结在发布包中。详见[正式发布记录](../../../docs/archive-dates-deployment-20261214.md)。
 
 ## 范围及只读盘点
 

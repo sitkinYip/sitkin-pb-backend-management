@@ -80,6 +80,8 @@
 
 ### POST `/api/questions/v1/admin/sessions` — 创建场次草稿
 
+创建、更新草稿和发布后展示设置均支持可选 `dateDisplay`。可选值为 `{"mode":"actual"}`、`{"mode":"hidden"}` 或 `{"mode":"custom","date":"2026-03-17"}`。仅指定日期允许携带 `date`，须为真实存在的公历日期 `YYYY-MM-DD`。编辑时省略保留当前规则，复制为新场次版本时恢复实际时间。配置随目录中的场次返回。
+
 - **幂等**：`requestId`（命令键 `save-session:new`）。
 
 **请求体**
@@ -120,7 +122,8 @@
 | `requestId` | `string` | 是 | 幂等标识 |
 | `reason` | `string` | 是 | 修改原因（1～1000 字符） |
 | `expectedVersion` | `string` | 是 | 当前 `liveSettingsVersion` |
-| `title` / `description` | `string` | 否 | 至少修改此五项可选设置中的一项 |
+| `title` / `description` | `string` | 否 | 至少提供一项可选设置 |
+| `dateDisplay` | `DateDisplayPolicy` | 否 | 可单独修改，影响该场次下未另行覆盖的历史和未来记录 |
 | `presentation` | `GameLivePresentation` | 否 | 仅允许 `bgmMode`、`bgmUrl`、`backgroundMode`、`backgroundUrl`、`hideTitle` |
 | `levels` | `{ id, presentationOverride }[]` | 否 | 局部更新已有指定关卡的展示覆写 |
 | `clues` | `{ id, position, content, autoPlay }[]` | 否 | 调整已有线索的顺序、展示文案与自动弹出开关（最终顺序不可重复） |

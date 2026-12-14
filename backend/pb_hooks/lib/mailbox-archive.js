@@ -1,5 +1,6 @@
 const db = require(`${__hooks}/lib/db.js`);
 const r = require(`${__hooks}/lib/rules.js`);
+const archiveDates = require(`${__hooks}/lib/archive-dates.js`);
 
 const defaultLimit = 24;
 const maxLimit = 50;
@@ -151,7 +152,7 @@ function list(e) {
     id: last.id,
     time: stars ? last.sentAt : last.unlockedAt,
   }), cursorKey(player, category)) : null;
-  return { category, items, nextCursor };
+  return { category, items: archiveDates.decorate(e.app, items, "archive"), nextCursor };
 }
 
 function clue(e, assignmentId) {
@@ -160,6 +161,7 @@ function clue(e, assignmentId) {
   const [detail] = readRows(e.app, sessionClueDetail, { player: player.id, assignment: assignmentId });
   if (!detail) r.fail("NOT_FOUND", "本场线索不可查看", 404);
   normalizeClueTitle(detail.item);
+  archiveDates.decorate(e.app, [detail.item], "archive");
   return detail;
 }
 

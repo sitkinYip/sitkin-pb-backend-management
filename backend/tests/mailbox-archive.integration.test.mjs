@@ -31,6 +31,7 @@ test("private mailbox archive projects and paginates current grants on real Pock
       account, displayName: "归档测试", status: "active", password,
       passwordConfirm: password, mustChangePassword,
     });
+    await raw("game_player_stats", { player: record.id, totalXp: 0 });
     const login = ok(await server.request("/api/collections/game_players/auth-with-password", {
       method: "POST", body: { identity: account, password },
     }));
@@ -147,6 +148,96 @@ test("private mailbox archive projects and paginates current grants on real Pock
     });
     assert.equal(uncached.status, 200);
     assert.equal(uncached.headers.get("cache-control"), "private, no-store");
+  });
+
+  await t.test("calendar policies inherit per assignment and grant without rewriting any event", async () => {
+    const actual = { mode: "actual" };
+    const hidden = { mode: "hidden" };
+    const day = { mode: "custom", date: "2026-03-17" };
+    const command = (route, fields, token = server.adminToken) => server.request(root + "/admin/" + route, {
+      token, method: route.endsWith("/live-settings") ? "PATCH" : "POST",
+      body: { requestId: randomUUID(), reason: "纪念日期回归", ...fields },
+    });
+    const live = async (scene, dateDisplay, version) => {
+      const expectedVersion = version || ok(await call("/admin/catalog", server.adminToken))
+        .sessions.find((s) => s.id === scene.id).liveSettingsVersion;
+      return command(`sessions/${scene.id}/live-settings`, { expectedVersion, dateDisplay });
+    };
+    const taskPath = `assignments/${completed.id}/actions`;
+    const change = (dateDisplay, expectedRevision) => ({ action: "date_display", dateDisplay, expectedRevision });
+    const letterPage = async () => ok(await archive("star_letters", owner.token)).items;
+    const clueItem = async () => ok(await detail(completed.id, owner.token)).item;
+    const before = await letterPage();
+    const original = await clueItem();
+    const draftInput = { title: "纪念日草稿", levels: [{ question: question.id, xp: 1 }] };
+    const draft = ok(await command("sessions", { ...draftInput, dateDisplay: day }));
+    ok(await command(`sessions/${draft.id}`, { ...draftInput, title: "保留此前的纪念日期" }));
+    const clone = ok(await command(`sessions/${draft.id}`, { clone: true }));
+    const sessions = ok(await call("/admin/catalog", server.adminToken)).sessions;
+    assert.deepEqual(sessions.find((s) => s.id === draft.id).dateDisplay, day);
+    assert.deepEqual(sessions.find((s) => s.id === clone.id).dateDisplay, actual);
+    const cursor = ok(await archive("star_letters", owner.token, { limit: 1 })).nextCursor;
+    for (const bad of [{ mode: "hidden", date: day.date }, { mode: "custom", date: "2026-02-29" },
+      { mode: "custom", date: "2026-03-17T00:00:00Z" }, { mode: "inherit" }, null]) {
+      assert.equal((await live(scene, bad)).data.error.code, "INVALID_INPUT");
+    }
+    const version = ok(await live(scene, day)).version;
+    ok(await live(terminal, hidden));
+    const after = await letterPage();
+    assert.deepEqual(after.map(({ dateDisplay, ...item }) => item), before);
+    assert.deepEqual(after.find((i) => i.origin === "finale").dateDisplay, hidden);
+    assert.deepEqual(after.find((i) => i.assignmentId === completed.id).dateDisplay, day);
+    assert.deepEqual(ok(await archive("star_letters", owner.token, { cursor })).items, after.slice(1));
+    assert.deepEqual(await clueItem(), { ...original, dateDisplay: day });
+    assert.deepEqual(ok(await archive("session_clues", owner.token)).items, [await clueItem()]);
+    assert.equal((await command(taskPath, change(hidden, 0), owner.token)).status, 401);
+    const request = { ...change(hidden, 0), requestId: randomUUID() };
+    ok(await command(taskPath, request));
+    ok(await command(taskPath, request));
+    assert.equal((await command(taskPath, change(actual, 0))).data.error.code, "EDIT_CONFLICT");
+    assert.deepEqual(await clueItem(), { ...original, dateDisplay: hidden });
+    assert.deepEqual(ok(await detail(another.id, other.token)).item.dateDisplay, day);
+    assert.deepEqual((await letterPage()).find((i) => i.assignmentId === active.id).dateDisplay, day);
+    const task = ok(await call("/admin/assignments", server.adminToken)).items.find((a) => a.id === completed.id);
+    assert.deepEqual(task.dateSettings, { inherited: day, override: hidden, revision: 1 });
+
+    const reward = await raw("game_rewards", { name: "隔离纪念章", active: true, claimMethod: "staff" });
+    const granted = await raw("game_player_rewards", {
+      player: owner.id, assignment: completed.id, reward: reward.id, quantity: 1, sourceKey: randomUUID(),
+      snapshot: { id: reward.id, name: reward.name }, status: "redeemed", redeemedAt: later, claimDetails: "private",
+    });
+    const manualInput = { playerId: owner.id, rewardId: reward.id };
+    const invalid = await command("grants", { ...manualInput, dateDisplay: { mode: "custom", date: "2026-04-31" } });
+    assert.equal(invalid.data.error.code, "INVALID_INPUT");
+    const manual = ok(await command("grants", { ...manualInput, dateDisplay: day }));
+    const rewards = async () => ok(await call("/rewards", owner.token)).items;
+    const list = await rewards();
+    assert.equal(list.length, 2);
+    assert.deepEqual(list.find((g) => g.id === manual.id).dateDisplay, day);
+    const gift = list.find((g) => g.id === granted.id);
+    assert.equal(gift.claimDetails, "");
+    assert.deepEqual(gift.dateDisplay, hidden);
+    assert.equal(gift.dateSettings, undefined);
+    assert.deepEqual(ok(await call("/home", owner.token)).rewards.items, list);
+    assert.deepEqual(ok(await call("/rewards", other.token)).items, []);
+    const path = `grants/${granted.id}/actions`;
+    const leap = { mode: "custom", date: "2024-02-29" };
+    ok(await command(path, change(leap, 0)));
+    ok(await command(taskPath, change(actual, 1)));
+    assert.deepEqual(await clueItem(), original);
+    assert.deepEqual((await rewards()).find((g) => g.id === granted.id), { ...gift, dateDisplay: leap });
+    ok(await command(path, change(null, 1)));
+    assert.equal((await rewards()).find((g) => g.id === granted.id).dateDisplay, undefined);
+    ok(await command(taskPath, change(null, 2)));
+    assert.deepEqual((await rewards()).find((g) => g.id === granted.id), { ...gift, dateDisplay: day });
+    ok(await command(`grants/${manual.id}/actions`, change(hidden, 1)));
+    assert.deepEqual((await rewards()).find((g) => g.id === manual.id).dateDisplay, hidden);
+    ok(await live(scene, actual, version));
+    assert.equal((await live(scene, hidden, version)).data.error.code, "EDIT_CONFLICT");
+    ok(await live(terminal, actual));
+    assert.deepEqual(await letterPage(), before);
+    const logs = ok(await call("/admin/audit", server.adminToken)).items;
+    assert.equal(logs.filter((row) => row.action === "date_display" && row.entityId === completed.id).length, 3);
   });
 
   await t.test("walks stable keysets over tied dates without changing gameplay or receipts", async () => {

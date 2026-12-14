@@ -1,6 +1,7 @@
 import { LivePreview } from "./preview/LivePreview";
 import { AdminTable, EditorDrawer, Field, PageCard } from "./ui";
 import { PlayerTitleEditor } from "./PlayerTitleEditor";
+import { DateDisplayAction, DateDisplayField } from "./components/DateDisplayField";
 import { NfcEntryDrawer } from "./NfcEntryDrawer";
 import { pb } from "../pocketbase";
 import { auditActionLabels, entityLabels, minigameOutcomeLabels, minigameRejectionLabels } from "./display-labels";
@@ -29,6 +30,7 @@ import type {
   AssignmentBatchResult,
   AdminAssignment,
   AdminAssignmentSummary,
+  AdminGrant,
   GamePlayer,
   GameMinigameSubmissionMeta,
   GameReward,
@@ -565,6 +567,10 @@ function Progress({ catalog }: { catalog: AdminCatalog }) {
             render: (_, row: AdminAssignmentSummary) => (
               <Space>
                 <Button onClick={() => setSelected(row.id)}>查看 / 协助</Button>
+                {row.sessionStatus === "published" && row.status !== "cancelled" && (
+                  <DateDisplayAction target="assignment" settings={row.dateSettings} path={`/admin/assignments/${row.id}/actions`}
+                    title={`${playerName(catalog, row.player)} · ${row.title}`} refresh={refresh} />
+                )}
                 <Button
                   disabled={
                     row.sessionStatus !== "published" ||
@@ -792,7 +798,7 @@ function Progress({ catalog }: { catalog: AdminCatalog }) {
   );
 }
 function Grants({ catalog }: { catalog: AdminCatalog }) {
-  const query = useAdminData<{ items: GameReward[] }>("/admin/grants"),
+  const query = useAdminData<{ items: AdminGrant[] }>("/admin/grants"),
     { run, busy } = useAdminCommand(query.refresh);
   const [form] = Form.useForm(),
     [manualForm] = Form.useForm(),
@@ -848,8 +854,12 @@ function Grants({ catalog }: { catalog: AdminCatalog }) {
           { title: "核销时间", dataIndex: "redeemedAt" },
           {
             title: "操作",
-            render: (_, row: GameReward) => (
+            render: (_, row: AdminGrant) => (
               <Space wrap>
+                <DateDisplayAction target={row.assignment ? "sessionReward" : "manualReward"}
+                  settings={row.dateSettings} path={`/admin/grants/${row.id}/actions`}
+                  title={`${playerName(catalog, row.player)} · ${row.snapshot.name} × ${row.quantity}`}
+                  refresh={query.refresh} />
                 <Button
                   type="primary"
                   disabled={row.status !== "available"}
@@ -961,6 +971,7 @@ function Grants({ catalog }: { catalog: AdminCatalog }) {
           <Field name="quantity" label="数量" rules={fieldRule}>
             <InputNumber min={1} max={100} />
           </Field>
+          <DateDisplayField reward />
           <Field name="reason" label="发奖原因" rules={fieldRule}>
             <Input.TextArea />
           </Field>

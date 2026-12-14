@@ -141,6 +141,7 @@ export const auditActionLabels: Record<string, string> = {
   void: "作废奖品",
   claim_details: "更新领取信息",
   manual_grant: "人工发奖",
+  date_display: "修改日期展示",
   send_notification: "发送通知",
   withdraw_notification: "撤回通知",
   update_push_settings: "更新鸿蒙推送范围",

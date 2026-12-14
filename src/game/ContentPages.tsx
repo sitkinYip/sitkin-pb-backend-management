@@ -24,6 +24,7 @@ import {
 import { AlistMediaInput } from "../components/Alist/AlistMediaInput";
 import { TextSyntaxHelp } from "../components/TextSyntaxHelp";
 import { PresentationFields } from "./components/PresentationFields";
+import { DateDisplayField } from "./components/DateDisplayField";
 import { MinigameConfigFields } from "./components/MinigameConfigFields";
 import { MinigameSandboxModal, type SandboxConfig } from "./components/MinigameSandboxModal";
 import {
@@ -923,7 +924,7 @@ function SessionEditor({ catalog, refresh }: EditorProps) {
             message={
               catalog.sessions.find((row) => row.id === id)?.status ===
               "published"
-                ? "完整编排保持只读；可使用“编辑已发布配置”单独修正标题、说明、BGM、背景和已有线索展示。"
+                ? "完整编排保持只读。可通过“编辑已发布配置”修改日期展示、标题、说明、BGM、背景和已有线索展示。"
                 : "此场次只读；下线后不能恢复上线，需要复制为新草稿。题面为题库当前配置，历史判定未重算。"
             }
           />
@@ -1015,6 +1016,7 @@ function SessionEditor({ catalog, refresh }: EditorProps) {
                       message="等级在首次入场时检查，入场后升级不会被中途踢出。"
                       style={{ marginBottom: 20 }}
                     />
+                    <DateDisplayField />
                     <PresentationFields prefix={["presentation"]} />
                     <Field
                       name={["presentation", "completionStyle"]}

@@ -11,6 +11,7 @@ const subscriptions = require(`${__hooks}/lib/push-subscriptions.js`);
 const journeySubscription = require(`${__hooks}/lib/push-journey-subscription.js`);
 const progressWatches = require(`${__hooks}/lib/progress-watches.js`);
 const mailboxArchive = require(`${__hooks}/lib/mailbox-archive.js`);
+const archiveDates = require(`${__hooks}/lib/archive-dates.js`);
 const invitations = require(`${__hooks}/lib/invitations.js`);
 const minigameLibrary = require(`${__hooks}/lib/minigame-library.js`);
 const homeLetters = require(`${__hooks}/lib/home-letters.js`);
@@ -82,11 +83,9 @@ function assignments(app, playerId) {
   };
 }
 function rewards(app, playerId) {
-  return {
-    items: db
-      .all(app, "game_player_rewards", "player={:id}", { id: playerId }, "-created,-id")
-      .map((row) => game.grantDto(row)),
-  };
+  const items = db.all(app, "game_player_rewards", "player={:id}", { id: playerId }, "-created,-id")
+    .map((row) => game.grantDto(row));
+  return { items: archiveDates.decorate(app, items, "playerReward") };
 }
 function notificationVisible(note, now) {
   if (!note || note.getString("status") !== "sent") return false;
@@ -330,7 +329,9 @@ function manualGrant(e, body) {
         "publicInstructions",
       ]),
     });
-    db.audit(app, actor, "manual_grant", row, reason, body.requestId);
+    const dateDiff = body.dateDisplay !== undefined
+      ? archiveDates.save(app, "playerReward", row.id, body.dateDisplay) : null;
+    db.audit(app, actor, "manual_grant", row, reason, body.requestId, dateDiff ? { dateDisplay: dateDiff } : {});
     return { id: row.id };
   });
 }
@@ -551,12 +552,11 @@ function handle(e, explicitPath) {
     }
     if (path === "admin/assignments" && method === "POST")
       return admin.assign(e, body);
-    if (path === "admin/assignments" && method === "GET")
-      return {
-        items: db
-          .all(e.app, "game_assignments", "", {}, "-created,-id")
-          .map((a) => game.summary(e.app, a, true)),
-      };
+    if (path === "admin/assignments" && method === "GET") {
+      const items = db.all(e.app, "game_assignments", "", {}, "-created,-id")
+        .map((a) => game.summary(e.app, a, true));
+      return { items: archiveDates.decorate(e.app, items, "assignment", true) };
+    }
     if (parts[1] === "assignments" && parts.length === 3 && method === "GET")
       return game.detail(e.app, game.assignment(e.app, parts[2]), true);
     if (
@@ -593,12 +593,11 @@ function handle(e, explicitPath) {
       return admin.saveReward(e, "", body);
     if (parts[1] === "rewards" && parts.length === 3 && method === "PATCH")
       return admin.saveReward(e, parts[2], body);
-    if (path === "admin/grants" && method === "GET")
-      return {
-        items: db
-          .all(e.app, "game_player_rewards", "", {}, "-created,-id")
-          .map((row) => game.grantDto(row, true)),
-      };
+    if (path === "admin/grants" && method === "GET") {
+      const items = db.all(e.app, "game_player_rewards", "", {}, "-created,-id")
+        .map((row) => game.grantDto(row, true));
+      return { items: archiveDates.decorate(e.app, items, "playerReward", true) };
+    }
     if (path === "admin/grants" && method === "POST")
       return manualGrant(e, body);
     if (

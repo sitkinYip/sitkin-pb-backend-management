@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "status": "pending",
-  "releaseId": "home-letters-20261209",
+  "releaseId": "archive-dates-20261214",
   "transport": {
     "sshTarget": "root@47.120.62.73",
     "sshPort": 22
@@ -32,15 +32,15 @@
       "projectId": "101653523865742064",
       "secretHostPath": "/opt/1panel/secrets/questions-game-v1/starward-harmony-push.json",
       "secretContainerPath": "/run/secrets/starward-harmony-push.json",
-      "recordedComposeSha256": "71570539f70e4bd896b6ea1bccc35ff7ec133c188703a2b1835fc12d40b3c35d"
+      "recordedComposeSha256": "4c4a52bd9f61d923a48326307d6ecf62bd967c43d545c9c3631f931e83513df3"
     }
   },
   "source": {
-    "imageTag": "questions-pocketbase:0.40.1-minigame-library-20261207-amd64",
-    "imageId": "sha256:e22719d5fbf80bd93cfd330f21b0a78563d6aece6c98c57a5e8b8576a2ad5e32",
-    "composeSha256": "71570539f70e4bd896b6ea1bccc35ff7ec133c188703a2b1835fc12d40b3c35d",
-    "releaseJsonSha256": "1d763cbd7b184b5d6bd85a806bf8fe48098812a0742fe1c0bd5b802acaeda8be",
-    "migrationLedgerSha256": "40521338e48151a350db601d8eb553d38fcc1ff90d4f51b374bed86eff76daa4",
+    "imageTag": "questions-pocketbase:0.40.1-home-letters-20261209-amd64",
+    "imageId": "sha256:06b85f79a0a36156bc2d4619baaed84278eb26c67398dd079d033be7d6b44a80",
+    "composeSha256": "4c4a52bd9f61d923a48326307d6ecf62bd967c43d545c9c3631f931e83513df3",
+    "releaseJsonSha256": "1bedaead79259b724638cd8c00bb0d6f12a820960b2b29dcaf85b932df9d3481",
+    "migrationLedgerSha256": "ff13a4296a59838685c5035d001c2dcddcb6a24e89bc2a24b42078676b7d7a8e",
     "requiredMigrationFiles": [
       "1787788800_game_schema.js",
       "1787911200_expand_audit_diff.js",
@@ -56,17 +56,18 @@
       "1796256000_admin_access.js",
       "1796290000_game_invitations.js",
       "1796380000_minigame_questions.js",
-      "1796500000_minigame_library.js"
+      "1796500000_minigame_library.js",
+      "1796600000_home_letters.js"
     ]
   },
   "target": {
-    "imageTag": "questions-pocketbase:0.40.1-home-letters-20261209-amd64",
+    "imageTag": "questions-pocketbase:0.40.1-archive-dates-20261214-amd64",
     "pocketbaseVersion": "0.40.1",
     "platform": "linux/amd64"
   },
   "migration": {
     "mode": "required",
-    "newFiles": ["1796600000_home_letters.js"],
+    "newFiles": ["1797206400_archive_dates.js"],
     "verifier": "additive-empty-collections-v1"
   },
   "verification": {
@@ -91,6 +92,22 @@
       },
       {
         "path": "/api/questions/v1/admin/home-letters",
+        "expectedStatus": 401
+      },
+      {
+        "path": "/api/questions/v1/admin/catalog",
+        "expectedStatus": 401
+      },
+      {
+        "path": "/api/questions/v1/admin/assignments",
+        "expectedStatus": 401
+      },
+      {
+        "path": "/api/questions/v1/admin/grants",
+        "expectedStatus": 401
+      },
+      {
+        "path": "/api/questions/v1/rewards",
         "expectedStatus": 401
       },
       {

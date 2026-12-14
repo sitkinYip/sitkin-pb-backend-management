@@ -189,7 +189,26 @@ export interface GameAnswerResult {
   nextAttemptToken?: string | null;
   rejectedReason?: string;
 }
+/** A calendar day never undergoes timezone conversion. Omission retains the original timestamp. */
+export type DateDisplayPolicy =
+  { mode: "actual" } | { mode: "custom"; date: string } | { mode: "hidden" };
+export interface AdminDateSettings {
+  override: DateDisplayPolicy | null;
+  inherited: DateDisplayPolicy;
+  revision: number;
+}
+export interface AdminDateAction {
+  action: "date_display";
+  dateDisplay: DateDisplayPolicy | null;
+  expectedRevision: number;
+  reason: string;
+  requestId: string;
+}
+export interface AdminGrant extends GameReward {
+  dateSettings?: AdminDateSettings;
+}
 export interface GameReward {
+  dateDisplay?: DateDisplayPolicy;
   id: string;
   player: string;
   assignment: string;
@@ -257,6 +276,7 @@ export interface GameHome {
 }
 export type MailboxArchiveCategory = "star_letters" | "session_clues";
 export interface StarLetterArchiveItem {
+  dateDisplay?: DateDisplayPolicy;
   id: string;
   assignmentId: string;
   contentId: string;
@@ -267,6 +287,7 @@ export interface StarLetterArchiveItem {
   origin: "grant" | "finale";
 }
 export interface SessionClueArchiveItem {
+  dateDisplay?: DateDisplayPolicy;
   id: string;
   assignmentId: string;
   clueId: string;
@@ -479,6 +500,7 @@ export interface AdminQuestionUsage {
   canDelete: boolean;
 }
 export interface AdminAssignmentSummary extends GameAssignmentSummary {
+  dateSettings?: AdminDateSettings;
   sessionStatus: "draft" | "published" | "archived";
 }
 export interface AdminAssignment extends GameAssignment {
@@ -561,6 +583,7 @@ export interface AdminRewardRule {
   quantity: number;
 }
 export interface AdminSession {
+  dateDisplay?: DateDisplayPolicy;
   id: string;
   seriesKey: string;
   revision: number;
@@ -584,6 +607,7 @@ export interface AdminSession {
   };
 }
 export interface AdminSessionLiveSettingsInput {
+  dateDisplay?: DateDisplayPolicy;
   requestId: string;
   reason: string;
   expectedVersion: string;

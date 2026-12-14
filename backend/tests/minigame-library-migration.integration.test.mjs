@@ -104,19 +104,19 @@ function inspectSchema(directory) {
 }
 
 async function installerEmails(directory) {
-  const db = new DatabaseSync(path.join(directory, "data.db"), { readOnly: true });
-  try {
-    const select = db.prepare("SELECT email FROM _superusers ORDER BY id");
-    // PocketBase 0.40.1 may create its installer after the health check succeeds.
-    for (let attempt = 0; attempt < 400; attempt++) {
-      const emails = select.all().map((row) => row.email);
+  // PocketBase can create the installer after health succeeds. On a Docker
+  // bind mount an open host reader can keep seeing the pre-install snapshot.
+  for (let attempt = 0; attempt < 400; attempt++) {
+    const db = new DatabaseSync(path.join(directory, "data.db"), { readOnly: true });
+    try {
+      const emails = db.prepare("SELECT email FROM _superusers ORDER BY id").all().map((row) => row.email);
       if (emails.length) return emails;
-      await setTimeout(50);
+    } finally {
+      db.close();
     }
-    throw new Error("PocketBase 0.40.1 did not provision the first-boot installer");
-  } finally {
-    db.close();
+    await setTimeout(50);
   }
+  throw new Error("PocketBase 0.40.1 did not provision the first-boot installer");
 }
 
 test("PocketBase 空库创建两张私有版本库新表，首次启动及重启保持空表", { timeout: 180000 }, async (t) => {

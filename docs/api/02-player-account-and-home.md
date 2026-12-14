@@ -165,6 +165,8 @@
 
 **响应**：`{ "items": GameReward[] }`。
 
+可选的 `dateDisplay` 只决定已核销且具有 `redeemedAt` 的奖品如何展示领取日期。`/home` 使用同一份奖品数据。服务端依次取本次发放、玩家任务、场次默认设置，独立人工发放只取本次设置。字段缺失或 `{"mode":"actual"}` 使用原时间，`{"mode":"custom","date":"2026-03-17"}` 显示日历日期，不转换时区，`{"mode":"hidden"}` 整行隐藏。真实时间仍在响应内，核销状态与列表顺序不变。
+
 关键字段说明：
 
 - `status`：`"available" | "redeemed" | "voided"`。
@@ -210,6 +212,8 @@
 ## 玩家来信归档
 
 ### GET `/api/questions/v1/mailbox/archive` — 分页查询来信归档
+
+两类条目及场次线索详情的 `item` 支持与奖品相同的 `dateDisplay`。按玩家任务优先、场次默认其次解析。信笺含信纸、祝福与终章。游标仍使用原始 `sentAt` 或 `unlockedAt`，详情仍须核对原始解锁时间。旅途来信保持原时间。
 
 - **鉴权**：`game_players`。只读查询，响应头 `Cache-Control: private, no-store`。
 

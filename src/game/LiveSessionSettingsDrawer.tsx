@@ -20,6 +20,7 @@ import type {
   AdminSession,
   AdminSessionLiveSettingsInput,
   AdminSessionLiveSettingsResult,
+  DateDisplayPolicy,
   GameLivePresentation,
   GamePresentation,
 } from "./contracts";
@@ -31,6 +32,7 @@ import {
   normalizeClueContent,
 } from "./components/ClueFields";
 import { PresentationFields } from "./components/PresentationFields";
+import { DateDisplayField } from "./components/DateDisplayField";
 import { EditorDrawer, Field } from "./ui";
 import { useAdminCommand } from "./shared";
 
@@ -48,6 +50,7 @@ type LiveLevelDraft = {
 };
 type LiveClueDraft = AdminClue & { id: string; position: number };
 type LiveSettingsFormValue = {
+  dateDisplay?: DateDisplayPolicy;
   reason: string;
   title: string;
   description: string;
@@ -72,13 +75,8 @@ export function livePresentationPayload(
   };
 }
 
-export function liveSettingsPayload(
-  values: LiveSettingsFormValue,
-  expectedVersion: string,
-): Omit<AdminSessionLiveSettingsInput, "requestId"> {
+function liveContent(values: LiveSettingsFormValue) {
   return {
-    reason: values.reason.trim(),
-    expectedVersion,
     title: values.title,
     description: values.description || "",
     presentation: livePresentationPayload(values.presentation),
@@ -101,9 +99,24 @@ export function liveSettingsPayload(
   };
 }
 
+export function liveSettingsPayload(
+  values: LiveSettingsFormValue,
+  expectedVersion: string,
+  original?: AdminSession,
+): Omit<AdminSessionLiveSettingsInput, "requestId"> {
+  const content = liveContent(values);
+  const common = { reason: values.reason.trim(), expectedVersion, dateDisplay: values.dateDisplay };
+  // Saving a date alone must not renumber the session's existing clues.
+  if (original && values.dateDisplay && JSON.stringify(content) === JSON.stringify(liveContent(toFormValue(original)))) {
+    return common;
+  }
+  return { ...common, ...content };
+}
+
 function toFormValue(session: AdminSession): LiveSettingsFormValue {
   return {
     reason: "",
+    dateDisplay: session.dateDisplay,
     title: session.title,
     description: session.description || "",
     presentation: session.presentation || {},
@@ -152,6 +165,7 @@ export function LiveSessionSettingsDrawer({
 
   useEffect(() => {
     if (!open || !session) return;
+    form.resetFields();
     form.setFieldsValue(toFormValue(session));
     setDirty(false);
     setActiveLevel(session.levels.length ? "0" : undefined);
@@ -215,7 +229,7 @@ export function LiveSessionSettingsDrawer({
             if (!session || session.status !== "published") return;
             const result = await run<AdminSessionLiveSettingsResult>(
               `/admin/sessions/${encodeURIComponent(session.id)}/live-settings`,
-              liveSettingsPayload(values, session.liveSettingsVersion),
+              liveSettingsPayload(values, session.liveSettingsVersion, session),
               "PATCH",
             );
             if (result) setDirty(false);
@@ -252,6 +266,7 @@ export function LiveSessionSettingsDrawer({
                     <Field name="description" label="场次说明">
                       <Input.TextArea rows={3} />
                     </Field>
+                    <DateDisplayField />
                     <PresentationFields prefix={["presentation"]} />
                     <Alert
                       type="warning"

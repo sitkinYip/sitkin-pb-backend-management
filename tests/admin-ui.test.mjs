@@ -192,10 +192,26 @@ test("question clues keep an explicit safe kind allowlist and an authoritative o
   assert.equal(payload.clues[1].autoPlay, false);
 });
 
+test("date-only edits preserve clue positions while combined edits keep changed content", () => {
+  const original = {
+    title: "春日漫步", levels: [],
+    clues: [{ id: "clue", position: 17, content: { text: "线索" }, autoPlay: false }],
+    dateDisplay: { mode: "actual" },
+  };
+  const dateDisplay = { mode: "custom", date: "2026-03-17" };
+  const values = { ...original, reason: "  补录日期  ", dateDisplay };
+  const patch = liveSettings.liveSettingsPayload(values, "v1", original);
+  assert.deepEqual(patch, { expectedVersion: "v1", reason: "补录日期", dateDisplay });
+  const combined = liveSettings.liveSettingsPayload({ ...values, title: "新标题" }, "v1", original);
+  assert.equal(combined.title, "新标题");
+  assert.deepEqual(combined.dateDisplay, dateDisplay);
+});
+
 test("published-session payload strips every structural and completion field", () => {
   const payload = liveSettings.liveSettingsPayload(
     {
       reason: "  修正线上展示  ",
+      dateDisplay: { mode: "custom", date: "2026-03-17" },
       title: "线上标题",
       description: "线上说明",
       presentation: {
@@ -234,6 +250,7 @@ test("published-session payload strips every structural and completion field", (
     "live-version-7",
   );
   assert.equal(payload.reason, "修正线上展示");
+  assert.deepEqual(payload.dateDisplay, { mode: "custom", date: "2026-03-17" });
   assert.equal(payload.expectedVersion, "live-version-7");
   assert.deepEqual(Object.keys(payload.presentation).sort(), [
     "backgroundMode",

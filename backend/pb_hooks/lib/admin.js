@@ -5,6 +5,7 @@ const policy = require(`${__hooks}/lib/content-policy.js`);
 const cluePolicy = require(`${__hooks}/lib/clues.js`);
 const questionSettings = require(`${__hooks}/lib/question-settings.js`);
 const extras = require(`${__hooks}/lib/extra-config.js`);
+const archiveDates = require(`${__hooks}/lib/archive-dates.js`);
 const titles = require(`${__hooks}/lib/player-titles.js`);
 const invitations = require(`${__hooks}/lib/invitations.js`);
 const minigames = require(`${__hooks}/lib/minigames.js`);
@@ -50,6 +51,7 @@ function livePresentation(value) {
 }
 function liveSettingsState(dto) {
   return {
+    dateDisplay: dto.dateDisplay,
     title: dto.title,
     description: dto.description,
     presentation: livePresentation(dto.presentation),
@@ -65,8 +67,9 @@ function liveSettingsState(dto) {
     })),
   };
 }
-function sessionDto(app, row) {
+function sessionDto(app, row, defaults) {
   const result = {
+    dateDisplay: (defaults ? defaults.get(row.id) : archiveDates.sessionDefault(app, row.id)) || { mode: "actual" },
     ...db.pick(
       row,
       [
@@ -124,6 +127,7 @@ function catalog(e) {
   db.actor(e.app, e, true);
   const references = policy.references(e.app);
   const counts = policy.assignmentCounts(e.app);
+  const defaults = archiveDates.sessionDefaults(e.app);
   const commonClueCounts = cluePolicy.questionClueCounts(e.app);
   const titleRows = titles.rows(e.app);
   return {
@@ -142,7 +146,7 @@ function catalog(e) {
       usage: policy.usage(q, references),
     })),
     sessions: db.all(e.app, "game_sessions").map((s) => ({
-      ...sessionDto(e.app, s),
+      ...sessionDto(e.app, s, defaults),
       assignmentCounts: counts[s.id] || policy.emptyCounts(),
     })),
     rewards: db
@@ -748,7 +752,10 @@ function saveSession(e, id, body) {
           autoPlay: input.autoPlay === true,
         });
       }
-      db.audit(app, actor, "save_session", row, "", body.requestId);
+      // A copied adventure starts a new timeline. Do not carry over personal dates.
+      const dateDiff = body.clone !== true && body.dateDisplay !== undefined
+        ? archiveDates.save(app, "session", row.id, body.dateDisplay) : null;
+      db.audit(app, actor, "save_session", row, "", body.requestId, dateDiff ? { dateDisplay: dateDiff } : {});
       return { id: row.id };
     },
   );
@@ -766,6 +773,7 @@ function updateSessionLiveSettings(e, id, body) {
           "requestId",
           "reason",
           "expectedVersion",
+          "dateDisplay",
           "title",
           "description",
           "presentation",
@@ -786,11 +794,10 @@ function updateSessionLiveSettings(e, id, body) {
           "线上场次设置已被其他管理员修改，请刷新后重新核对",
           409,
         );
-      if (
-        !["title", "description", "presentation", "levels", "clues"].some(
-          (key) => body[key] !== undefined,
-        )
-      )
+      const editsContent = ["title", "description", "presentation", "levels", "clues"].some(
+        (key) => body[key] !== undefined,
+      );
+      if (!editsContent && body.dateDisplay === undefined)
         r.fail("INVALID_INPUT", "请至少修改一项线上场次设置");
       if (body.title !== undefined)
         row.set("title", r.text(body.title, "场次标题", 200));
@@ -808,7 +815,7 @@ function updateSessionLiveSettings(e, id, body) {
             "场次演出设置",
           ),
         );
-      app.save(row);
+      if (editsContent) app.save(row);
       const seenLevels = new Set();
       for (const [index, input] of r
         .list(body.levels || [], "关卡展示设置", 100)
@@ -862,15 +869,17 @@ function updateSessionLiveSettings(e, id, body) {
         clue.set("autoPlay", input.autoPlay);
         app.save(clue);
       }
-      const finalCluePositions = new Set();
-      for (const clue of db.all(app, "game_clues", "session={:id}", {
-        id: row.id,
-      })) {
-        const position = clue.getInt("position");
-        if (finalCluePositions.has(position))
-          r.fail("INVALID_INPUT", "场次线索顺序不能重复");
-        finalCluePositions.add(position);
+      if (editsContent) {
+        const finalCluePositions = new Set();
+        for (const clue of db.all(app, "game_clues", "session={:id}", { id: row.id })) {
+          const position = clue.getInt("position");
+          if (finalCluePositions.has(position))
+            r.fail("INVALID_INPUT", "场次线索顺序不能重复");
+          finalCluePositions.add(position);
+        }
       }
+      const dateDiff = body.dateDisplay !== undefined
+        ? archiveDates.save(app, "session", row.id, body.dateDisplay) : null;
       const afterDto = sessionDto(app, row);
       db.audit(
         app,
@@ -882,7 +891,8 @@ function updateSessionLiveSettings(e, id, body) {
         {
           beforeVersion: beforeDto.liveSettingsVersion,
           afterVersion: afterDto.liveSettingsVersion,
-          changedFields: ["title", "description", "presentation"].filter(
+          ...(dateDiff ? { dateDisplay: dateDiff } : {}),
+          changedFields: ["title", "description", "presentation", "dateDisplay"].filter(
             (key) => body[key] !== undefined,
           ),
           levelIds: (body.levels || []).map((level) => level.id),
@@ -1093,6 +1103,8 @@ function assignmentAction(e, id, body) {
     (app, actor) => {
       const row = game.assignment(app, id),
         reason = r.text(body.reason, "操作原因", 1000);
+      if (body.action === "date_display")
+        return archiveDates.change(app, actor, "assignment", row, body, reason);
       if (body.action === "cancel") {
         if (row.getString("status") === "completed")
           r.fail("INVALID_STATE", "已完成场次不能撤回", 409);
@@ -1213,6 +1225,8 @@ function rewardAction(e, id, body) {
     const row = db.get(app, "game_player_rewards", id),
       reason = r.text(body.reason, "操作原因", 1000);
     const status = row.getString("status");
+    if (body.action === "date_display")
+      return archiveDates.change(app, actor, "playerReward", row, body, reason);
     if (body.action === "redeem") {
       if (status !== "available")
         r.fail("REWARD_NOT_AVAILABLE", "奖品已核销或已作废", 409);

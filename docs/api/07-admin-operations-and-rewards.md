@@ -54,6 +54,18 @@
 
 ## 场次下发与现场干预
 
+任务和发奖列表中的 `dateSettings` 含当前覆盖 `override`（无覆盖为 `null`）、上级生效值 `inherited`、本条配置版本 `revision`。两种操作接口都支持以下请求。恢复继承时将 `dateDisplay` 设为 `null`。显式 `{"mode":"actual"}` 可覆盖上级的隐藏或指定日期。冲突返回 `409 EDIT_CONFLICT`，需重新读取版本。仅改变展示，已完成任务及已核销奖品也可设置。
+
+```json
+{
+  "requestId": "<unique-request-id>",
+  "action": "date_display",
+  "expectedRevision": 0,
+  "dateDisplay": { "mode": "custom", "date": "2026-03-17" },
+  "reason": "补录历史冒险纪念日期"
+}
+```
+
 ### GET `/api/questions/v1/admin/assignments` — 获取全部场次任务列表
 
 - **说明**：按 `-created,-id` 返回全量任务摘要。
@@ -91,7 +103,8 @@
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `requestId` | `string` | 是 | 幂等标识 |
-| `action` | `"cancel" \| "extend" \| "unlock_clue" \| "clear_penalty" \| "complete_level"` | 是 | 撤回、延时、手动解锁线索、清除锁定/冷却、人工代通关 |
+| `action` | `"cancel" \| "extend" \| "unlock_clue" \| "clear_penalty" \| "complete_level" \| "date_display"` | 是 | 撤回、延时、手动解锁线索、清除锁定/冷却、人工代通关或修改日期展示 |
+| `dateDisplay` / `expectedRevision` | `DateDisplayPolicy 或 null` / `integer` | `date_display` 必填 | 只覆盖该次任务，影响信笺、线索及随场次发放且未单独覆盖的奖品 |
 | `reason` | `string` | 是 | 现场操作原因（1～1000 字符） |
 | `endsAt` | `string` | `extend` 必填 | 新截止时间（带时区 ISO，可为空字符串表示取消截止；非空须晚于当前时间及 `startsAt`） |
 | `clueId` | `string` | `unlock_clue` 必填 | 属于当前场次的线索 ID（要求任务已入场且未取消） |
@@ -154,7 +167,7 @@
 
 ### GET `/api/questions/v1/admin/grants` — 获取全部奖品发放记录
 
-- **说明**：按 `-created,-id` 返回 `{ "items": GameReward[] }`（管理端视图在任意状态下均保留 `claimDetails`）。
+- **说明**：按 `-created,-id` 返回 `{ "items": AdminGrant[] }`，附带 `dateSettings`，管理端视图在任意状态下均保留 `claimDetails`。
 
 ### POST `/api/questions/v1/admin/grants` — 人工发放奖品
 
@@ -168,6 +181,7 @@
 | `playerId` | `string` | 是 | 玩家 ID |
 | `rewardId` | `string` | 是 | 奖品定义 ID |
 | `quantity` | `integer` | 否 | 发放数量（`1～100`，默认 `1`） |
+| `dateDisplay` | `DateDisplayPolicy` | 否 | 独立发放默认实际时间，可指定纪念日期或隐藏 |
 | `reason` | `string` | 是 | 发奖原因（1～1000 字符） |
 
 **响应**：`{ "id": "<grantId>" }`。
@@ -181,7 +195,8 @@
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `requestId` | `string` | 是 | 幂等标识 |
-| `action` | `"redeem" \| "undo_redeem" \| "void" \| "claim_details"` | 是 | 核销（需 `available`）、撤销核销（需 `redeemed`）、作废（需 `available`）、修改专属领取信息（需 `available`） |
+| `action` | `"redeem" \| "undo_redeem" \| "void" \| "claim_details" \| "date_display"` | 是 | 核销（需 `available`）、撤销核销（需 `redeemed`）、作废（需 `available`）、修改专属领取信息（需 `available`）或修改日期展示 |
+| `dateDisplay` / `expectedRevision` | `DateDisplayPolicy 或 null` / `integer` | `date_display` 必填 | 只覆盖这一笔发奖记录，保留实际核销时间 |
 | `reason` | `string` | 是 | 操作原因（1～1000 字符） |
 | `claimDetails` | `string` | 仅 `claim_details` 使用 | 仅该玩家待领取时可见的专属信息（最长 4000 字符） |
 

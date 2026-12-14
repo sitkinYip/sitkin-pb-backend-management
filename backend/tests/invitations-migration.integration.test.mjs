@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readdir } from "node:fs/promises";
-import { setTimeout } from "node:timers/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { createTestServer } from "./server.mjs";
+import { installerEmails } from "./installer-emails.mjs";
 
 const migration = "1796290000_game_invitations.js";
 const collection = "game_invitations";
@@ -77,22 +77,6 @@ function inspectSchema(directory) {
     assert.equal(index.unique, 1);
     assert.deepEqual(db.prepare("SELECT name FROM pragma_index_info(?) ORDER BY seqno")
       .all(index.name).map((column) => column.name), ["code"]);
-  } finally {
-    db.close();
-  }
-}
-
-async function installerEmails(directory) {
-  const db = new DatabaseSync(path.join(directory, "data.db"), { readOnly: true });
-  try {
-    const select = db.prepare("SELECT email FROM _superusers ORDER BY id");
-    // The pinned version initializes the installer asynchronously after starting HTTP.
-    for (let attempt = 0; attempt < 400; attempt++) {
-      const emails = select.all().map((row) => row.email);
-      if (emails.length) return emails;
-      await setTimeout(50);
-    }
-    throw new Error("PocketBase 0.40.1 did not provision the first-boot installer");
   } finally {
     db.close();
   }

@@ -30,7 +30,8 @@ Authorization: <PocketBase Auth Token>
 
 身份与会话规则：
 
-- 停用账号（`status != "active"`）访问任意需登录接口均返回 `403 ACCOUNT_DISABLED`。
+- 密码登录返回的 JWT 包含以秒为单位的签发时间 `iat` 和过期时间 `exp`。玩家有效期为 30 天（`2592000` 秒），后台管理员仍为 24 小时（`86400` 秒）。有效期从签发时起算，不随访问自动延长。升级前签发的令牌仍按原 `exp` 到期，可能没有 `iat`。
+- 玩家自行改密、管理员重置玩家密码或停用玩家后，原令牌立即失效，重新启用账号也不会恢复旧令牌。失效令牌返回 `401 AUTH_REQUIRED`；身份仍可验证但账号已停用时返回 `403 ACCOUNT_DISABLED`。
 - 玩家首次登录或被重置密码后 `mustChangePassword = true`，除 `GET /me`、`PATCH /me/profile`、`POST /me/change-password`、`POST /me/push/unregister` 外，其余玩家接口返回 `403 PASSWORD_CHANGE_REQUIRED`。
 - 管理员修改密码、被调整角色或账号停用时，服务端会刷新 `tokenKey`，旧会话立即返回 `401 AUTH_REQUIRED`。
 - 全部 `/api/questions/v1/admin/*`、`/home`、`/home-letters/*/ack`、`/mailbox/*`、`/minigame/start` 及小游戏提交响应均设置 `Cache-Control: private, no-store`；公开短链邀请函设置 `Cache-Control: no-store`。

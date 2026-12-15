@@ -7,25 +7,62 @@ globalThis.__hooks = fileURLToPath(new URL("../pb_hooks", import.meta.url));
 const require = createRequire(import.meta.url);
 const { payload } = require("../pb_hooks/lib/narratives.js");
 const paragraphs = [{ content: "信笺正文" }];
+const traditional = ["modern", "classical", "magic"];
+const literary = ["aurora", "editorial", "celestial", "celadon", "nocturne", "postmark"];
 
-test("信件校验接受六种样式并保留有效封面链接", () => {
+test("九种信件样式保留封面链接，只有传统样式补通用开启提示", () => {
   const coverImageUrl = "https://cdn.example.test/cover.png";
-  for (const variant of [
-    "modern",
-    "classical",
-    "magic",
-    "aurora",
-    "editorial",
-    "celestial",
-  ]) {
-    const letter = payload("letter", { variant, paragraphs, coverImageUrl });
+  for (const variant of [...traditional, ...literary]) {
+    const input = { variant, paragraphs, coverImageUrl };
+    const letter = payload("letter", input);
     assert.equal(letter.variant, variant);
     assert.equal(letter.coverImageUrl, coverImageUrl);
+    const fallback = traditional.includes(variant) ? "点击开启信件" : "";
+    assert.equal(letter.hintText, fallback);
+    for (const hintText of [null, "", "  "])
+      assert.equal(payload("letter", { ...input, hintText }).hintText, fallback);
+    const custom = traditional.includes(variant) ? "请启封" : "  请启封  ";
+    assert.equal(payload("letter", { ...input, hintText: custom }).hintText, custom);
   }
   assert.throws(() => payload("letter", { variant: "unknown", paragraphs }), {
     businessCode: "INVALID_INPUT",
     message: "信件样式无效",
   });
+});
+
+test("封面装帧只保留去掉首尾空白后的非空文案，青瓷方印保留完整印文", () => {
+  const letter = { variant: "celadon", paragraphs };
+  assert.ok(!Object.hasOwn(payload("letter", letter), "coverMeta"));
+  for (const coverMeta of [undefined, null, {}, { badge: "", seal: "  ", footer: null }])
+    assert.ok(!Object.hasOwn(payload("letter", { ...letter, coverMeta }), "coverMeta"));
+  assert.deepEqual(payload("letter", {
+    ...letter,
+    coverMeta: { badge: "  远山  ", seal: " 𠮷光邮驿 ", footer: "\t", route: " 亲启 " },
+  }).coverMeta, { badge: "远山", seal: "𠮷光邮驿", route: "亲启" });
+});
+
+test("七项装帧文案分别校验类型和长度，切换样式不改变上限", () => {
+  const limits = { badge: 16, seal: 12, footer: 24, lead: 40, route: 32, stampCenter: 16, stampBottom: 12 };
+  for (const variant of ["celadon", "postmark"]) {
+    for (const [key, limit] of Object.entries(limits)) {
+      const save = (value) => payload("letter", { variant, paragraphs, coverMeta: { [key]: value } });
+      const full = "星".repeat(limit);
+      assert.deepEqual(save(full).coverMeta, { [key]: full });
+      for (const value of [full + "海", 1, ["星"]])
+        assert.throws(() => save(value), { businessCode: "INVALID_INPUT" });
+    }
+  }
+});
+
+test("装帧必须是对象，拒绝任何未知键，包括与原型同名的键", () => {
+  const save = (coverMeta) => payload("letter", { variant: "postmark", paragraphs, coverMeta });
+  for (const value of ["", [], 1, false])
+    assert.throws(() => save(value), { businessCode: "INVALID_INPUT", message: "封面装帧文案须为对象" });
+  for (const key of ["unknown", "Badge", "constructor", "toString", "__proto__"])
+    assert.throws(() => save({ badge: "星海", [key]: "" }), {
+      businessCode: "INVALID_INPUT",
+      message: "封面装帧文案包含不支持的字段",
+    });
 });
 
 test("信件封面缺省或清空时保存为空串，并拒绝非法链接", () => {

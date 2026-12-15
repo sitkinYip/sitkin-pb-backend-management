@@ -182,6 +182,13 @@ test(
           (field) => field.name === "safeDiff",
         ).maxSize = capacity;
         expectedAudit.updated = newAudit.updated;
+        const expectedPlayers = expected.find((row) => row.name === "game_players");
+        const newPlayers = afterSchema.find((row) => row.name === "game_players");
+        assert.equal(expectedPlayers.authToken.duration, 86400);
+        assert.ok(newPlayers.updated > expectedPlayers.updated);
+        expectedPlayers.authToken.duration = 2592000;
+        expectedPlayers.updated = newPlayers.updated;
+        assert.equal(expected.find((row) => row.name === "game_admins").authToken.duration, 86400);
         const newQuestions = afterSchema.find(
           (row) => row.name === "game_questions",
         );

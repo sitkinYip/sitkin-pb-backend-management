@@ -91,6 +91,7 @@
 
 - **鉴权**：`game_players`（要求已完成首次改密）。响应头固定为 `Cache-Control: private, no-store`。
 - **说明**：一次返回当前玩家的已发布场次列表、奖品列表、可见通知列表，以及当前命中的首页信列表（最多 3 条，按 `priority` 降序、`updated` 降序、`id` 降序排列）。
+- 支持全部模板的客户端在每次请求中发送 `X-Home-Letter-Templates: welcome,invitation,announcement,immersive`。缺省或空白时只投放前三种旧模板。非空列表是完整能力集，按英文逗号拆分、去掉各项两侧空白、匹配小写枚举并去重。忽略未知项，全未知时返回空列表。服务端先过滤客户端不支持的模板及不满足投放条件的信件，再取前 3 封。
 
 **响应（`GameHome`）**
 
@@ -104,6 +105,7 @@
       {
         "id": "hlt000000000001",
         "template": "welcome",
+        "hideTitle": false,
         "themeMode": "auto",
         "badgeText": "限时开启",
         "title": "欢迎来到赴星之约",
@@ -114,7 +116,7 @@
         "heroLoop": true,
         "content": "正文内容",
         "buttonText": "立即查看",
-        "actionUrl": "/sessions",
+        "actionUrl": "/rewards",
         "dismissible": true
       }
     ]
@@ -126,6 +128,9 @@
 
 - `homeLetters` 字段**缺失**：后端未迁移首页信集合或读取降级，客户端应跳过首页信逻辑。
 - `homeLetters.items` 为 `[]`：集合就绪，当前没有满足展示条件的首页信。
+- 客户端逐封解析，跳过未知模板和损坏的信件。可选布尔值 `hideTitle` 缺省为 `false`，仅 `immersive` 可隐藏可见标题，读屏名称仍使用 `title`。
+- 仅当模板为 `immersive`、`dismissible=true` 且 `buttonText` 与 `actionUrl` 均空时隐藏主按钮。其他情况保留主按钮，缺省文案为「确认」。多封时 Web 端仅在弹窗的读屏描述中标明队列位置。
+- Web 端在启程大厅静默预加载 Lottie 最多 2.5 秒，超窗后在玻璃遮罩上展示静帧或星环。禁止手动关闭时，空白点击和 Esc 始终无效。加载中可点右上角跳过等待，纯动效失败且无可用静帧时也能退出。这两种本地操作均不请求 `ack`，不扣次数。动效就绪后仅主按钮可确认。
 - 频次判定：`once` 仅展示 1 次；`daily` 按北京时间（UTC+8）自然日每天 1 次；`every_launch` 由客户端在单次应用会话内去重；`max_count` 同时校验已确认次数 `< maxCount` 与冷却小时数 `cooldownHours`。
 
 ### POST `/api/questions/v1/home-letters/{id}/ack` — 提交首页信展示回执
@@ -154,6 +159,7 @@
 ```
 
 - 首页信不存在、未发布、不在有效期、不在受众范围或不再满足频次时返回 `404 NOT_FOUND`。
+- 对 `dismissible=false` 的新回执仅接受 `cta`。提交 `dismiss` 返回 `400 INVALID_INPUT` 且不扣次数。已有回执的同一 `requestId` 先按幂等规则处理。
 
 ---
 

@@ -10,7 +10,7 @@ import {
   homeLetterStatusLabels, homeLetterTemplateLabels, homeLetterThemeLabels,
 } from "../display-labels";
 import {
-  homeLetterCooldownError, homeLetterCountError, homeLetterDateError,
+  homeLetterContentError, homeLetterCooldownError, homeLetterCountError, homeLetterDateError,
   homeLetterHeroMedia, homeLetterLinkError, type HomeLetterFormValues,
 } from "../home-letter-form";
 import { fieldRule, useAdminData } from "../shared";
@@ -81,6 +81,7 @@ export function HomeLetterFields({
 }) {
   const form = Form.useFormInstance<HomeLetterFormValues>();
   const heroType = Form.useWatch("heroType", form) ?? "none";
+  const immersive = Form.useWatch("template", form) === "immersive";
   const audience = Form.useWatch("audienceType", form);
   const frequency = Form.useWatch("frequencyType", form);
   const status = Form.useWatch("status", form);
@@ -105,6 +106,14 @@ export function HomeLetterFields({
         <div className="admin-field-grid">
           <Field name="badgeText" label="角标文案"><Input maxLength={32} /></Field>
           <Field name="template" label="卡片模板" rules={fieldRule}><Select options={templateOptions} /></Field>
+          {immersive && (
+            <Field name="hideTitle" label="隐藏页面标题" valuePropName="checked"
+              dependencies={["content", "badgeText", "subtitle", "heroType"]}
+              rules={[{ validator: () => validate(homeLetterContentError(form.getFieldsValue(true))) }]}
+              extra="标题仍用于后台识别和读屏。">
+              <Switch />
+            </Field>
+          )}
           <Field name="themeMode" label="主题模式" rules={fieldRule}><Select options={themeOptions} /></Field>
           <Field name="status" label="状态" rules={fieldRule}><Select options={statusOptions} /></Field>
           <Field
@@ -129,6 +138,7 @@ export function HomeLetterFields({
           <Field
             name="heroUrl"
             label="主视觉链接"
+            extra={heroType === "lottie" ? "JSON 最大 10 MiB，建议同时设置静帧，供加载中或播放失败时展示。" : undefined}
             required
             rules={[{ validator: (_, value) => validate(homeLetterLinkError(value, { required: true })) }]}
           >
@@ -153,11 +163,14 @@ export function HomeLetterFields({
         <Field name="content" label="首页信正文" extra={<TextSyntaxHelp />}>
           <Input.TextArea maxLength={16000} rows={5} />
         </Field>
-        <Field name="buttonText" label="主按钮文案"><Input maxLength={40} /></Field>
+        <Field name="buttonText" label="主按钮文案"
+          extra={immersive ? "允许手动关闭且文案和跳转地址均为空时，隐藏主按钮。" : undefined}>
+          <Input maxLength={40} />
+        </Field>
         <Field
           name="actionUrl"
           label="点击跳转地址"
-          extra="可留空，或填写应用内路径（如 /collections）或 HTTP(S) 链接。"
+          extra="可留空，或填写应用内路径（如 /rewards）或 HTTP(S) 链接。"
           rules={[{ validator: (_, value) => validate(homeLetterLinkError(value, { internal: true })) }]}
         >
           <Input />

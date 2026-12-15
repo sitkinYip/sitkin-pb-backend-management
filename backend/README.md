@@ -1,5 +1,7 @@
 # Questions 游戏后端
 
+2026-12-15 16:30:53 +08:00，`immersive-home-letters-20261215` 已定稿为 `recorded` revision 15。新签发玩家令牌有效期为 30 天，管理员仍为 24 小时。沉浸式首页信和信笺封面扩展已部署，本次未投放新内容。 [生产发布记录](../docs/immersive-home-letters-deployment-20261215.md)
+
 2026-12-14 17:40:13 +08:00，归档日期展示后端 `archive-dates-20261214` 已定稿，状态为 `recorded` revision 15。原始解锁和核销时间、排序及权限不变。定稿时新增的私有日期表为空。 [来信与收藏日期展示发布记录](../docs/archive-dates-deployment-20261214.md)
 
 2026-12-09 14:18:05 +08:00，首页信与星海信笺新样式后端 `home-letters-20261209` 进入 `recorded` revision 15。纯加性迁移新增私有 `game_home_letters`、`game_home_letter_views` 集合，最终只读验收两张新表均为 0 行、13 项匿名 GET 认证探针均为 401。此前 2026-12-07 已完成 H5 小游戏库控制面 `minigame-library-20261207` 与小游戏题型后端 `minigame-questions-r2-20261207`。 [当前生产状态](../docs/current-production.md)
@@ -92,6 +94,8 @@
 
 ### 首页信
 
+2026-12-15 已完成 `1797292800_immersive_home_letters.js` 及配套的玩家令牌有效期迁移。首页信原模板继续使用，新模板 `immersive` 支持可选的 `hideTitle`。玩家首页按 `X-Home-Letter-Templates` 声明筛选，未声明时只返回原三类模板。新模板和信笺投放边界见[当前生产状态](../docs/current-production.md)。下表保留 12 月 9 日首次上线的兼容基线。
+
 `1796600000_home_letters.js` 新增私有空集合 `game_home_letters` 和 `game_home_letter_views`，适用 `additive-empty-collections-v1` 发布校验。首页信在玩家进入应用首页时按投放规则展示，关闭后不会进入来信箱。
 
 | 运行组合 | 兼容行为 |
@@ -164,7 +168,7 @@ VITE_POCKET_BASE_HOST=http://127.0.0.1:8090 pnpm exec vite --host 127.0.0.1 --po
 
 ## 正式环境状态
 
-生产使用 `deploy/1panel/compose.production.yaml` 的回环 8090，镜像为 `questions-pocketbase:0.40.1-game-invitations-20261203-amd64`。账本共 21 条，集合 45 个。健康、11 项匿名认证边界和公开短码的 404 与 `Cache-Control: no-store` 已核验。 [本次发布记录](../docs/game-invitations-deployment-20261203.md)
+生产使用 `deploy/1panel/compose.production.yaml` 的回环 8090，镜像为 `questions-pocketbase:0.40.1-immersive-home-letters-20261215-amd64`。账本共 27 条，集合 52 个，表 57 张。健康与 17 项匿名认证边界已核验。 [本次发布记录](../docs/immersive-home-letters-deployment-20261215.md)
 
 以下均为首次替换部署的历史和后续演练参考，不代表当前版本或当前待办，勿再次初始化生产库。
 

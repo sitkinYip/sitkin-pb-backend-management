@@ -236,7 +236,8 @@ export interface GameNotification {
   readAt: string;
   assignmentId: string;
 }
-export type HomeLetterTemplate = "welcome" | "invitation" | "announcement";
+export type HomeLetterTemplate =
+  "welcome" | "invitation" | "announcement" | "immersive";
 export type HomeLetterThemeMode = "auto" | "dark" | "light";
 export type HomeLetterHeroType = "none" | "image" | "video" | "lottie";
 export type HomeLetterAudienceType = "all" | "selected";
@@ -247,6 +248,8 @@ export type HomeLetterStatus = "draft" | "published" | "archived";
 export interface GameHomeLetter {
   id: string;
   template: HomeLetterTemplate;
+  /** Only immersive letters can hide the visible title. Missing means false. */
+  hideTitle?: boolean;
   themeMode: HomeLetterThemeMode;
   badgeText: string;
   title: string;
@@ -780,6 +783,7 @@ export interface EditorSessionPreview {
   issues: string[];
 }
 export type EditorPreviewDraft =
+  | { kind: "home_letter"; value: Omit<GameHomeLetter, "id"> }
   | { kind: "reward"; value: Omit<GameReward["snapshot"], "id"> }
   | { kind: "session"; value: EditorSessionPreview }
   | { kind: "question"; value: GameQuestion }
@@ -800,8 +804,11 @@ export interface EditorPreviewMessage {
   channel: string;
   revision: number;
   reset: number;
+  paused?: boolean;
   theme: "light" | "dark";
   state:
+    | "single"
+    | "queued"
     | "unanswered"
     | "incorrect"
     | "completed"

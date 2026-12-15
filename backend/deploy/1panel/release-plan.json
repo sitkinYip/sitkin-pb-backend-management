@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "status": "pending",
-  "releaseId": "archive-dates-20261214",
+  "releaseId": "immersive-home-letters-20261215",
   "transport": {
     "sshTarget": "root@47.120.62.73",
     "sshPort": 22
@@ -32,15 +32,15 @@
       "projectId": "101653523865742064",
       "secretHostPath": "/opt/1panel/secrets/questions-game-v1/starward-harmony-push.json",
       "secretContainerPath": "/run/secrets/starward-harmony-push.json",
-      "recordedComposeSha256": "4c4a52bd9f61d923a48326307d6ecf62bd967c43d545c9c3631f931e83513df3"
+      "recordedComposeSha256": "8d39d6348d93944b9463685127a696eef0e61c92700ead7863ae41d78f1897af"
     }
   },
   "source": {
-    "imageTag": "questions-pocketbase:0.40.1-home-letters-20261209-amd64",
-    "imageId": "sha256:06b85f79a0a36156bc2d4619baaed84278eb26c67398dd079d033be7d6b44a80",
-    "composeSha256": "4c4a52bd9f61d923a48326307d6ecf62bd967c43d545c9c3631f931e83513df3",
-    "releaseJsonSha256": "1bedaead79259b724638cd8c00bb0d6f12a820960b2b29dcaf85b932df9d3481",
-    "migrationLedgerSha256": "ff13a4296a59838685c5035d001c2dcddcb6a24e89bc2a24b42078676b7d7a8e",
+    "imageTag": "questions-pocketbase:0.40.1-archive-dates-20261214-amd64",
+    "imageId": "sha256:2174ff690a3b0ca827e86bcb8fb8646e78c403ff20a38fb713630af430e97541",
+    "composeSha256": "8d39d6348d93944b9463685127a696eef0e61c92700ead7863ae41d78f1897af",
+    "releaseJsonSha256": "8d4f77076a107b92334ee64243e751099935f6112da115c9e2b6035fcb72a6f2",
+    "migrationLedgerSha256": "50b076818c973b41105404203171939286b3ddb68bbaa8e8a73413799d622ba5",
     "requiredMigrationFiles": [
       "1787788800_game_schema.js",
       "1787911200_expand_audit_diff.js",
@@ -57,18 +57,22 @@
       "1796290000_game_invitations.js",
       "1796380000_minigame_questions.js",
       "1796500000_minigame_library.js",
-      "1796600000_home_letters.js"
+      "1796600000_home_letters.js",
+      "1797206400_archive_dates.js"
     ]
   },
   "target": {
-    "imageTag": "questions-pocketbase:0.40.1-archive-dates-20261214-amd64",
+    "imageTag": "questions-pocketbase:0.40.1-immersive-home-letters-20261215-amd64",
     "pocketbaseVersion": "0.40.1",
     "platform": "linux/amd64"
   },
   "migration": {
     "mode": "required",
-    "newFiles": ["1797206400_archive_dates.js"],
-    "verifier": "additive-empty-collections-v1"
+    "newFiles": [
+      "1797292800_immersive_home_letters.js",
+      "1797292900_player_auth_token_30d.js"
+    ],
+    "verifier": "immersive-home-letters-v2"
   },
   "verification": {
     "healthUrl": "https://api.sitkin.top/api/health",

@@ -12,6 +12,22 @@ export const CONTEXT_EVOLUTION = Object.freeze({
   kindValues: ["session", "account"], legacyKind: "session",
 });
 export const MINIGAME_VERIFIER = "minigame-questions-v1";
+export const HOME_LETTER_VERIFIER = "immersive-home-letters-v2";
+export const HOME_LETTER_MIGRATION = "1797292800_immersive_home_letters.js";
+const homeLetterMigrations = [HOME_LETTER_MIGRATION, "1797292900_player_auth_token_30d.js"];
+const playerAuthEvolution = {
+  collection: "game_players",
+  authTokenDurationBefore: 86400,
+  authTokenDurationAfter: 2592000,
+  adminCollection: "game_admins",
+  adminAuthTokenDuration: 86400,
+};
+const homeLetterEvolution = {
+  collection: "game_home_letters",
+  templateBefore: "^(welcome|invitation|announcement)$",
+  templateAfter: "^(welcome|invitation|announcement|immersive)$",
+  append: { name: "hideTitle", type: "bool", required: false, default: false },
+};
 export const MINIGAME_MIGRATION = "1796380000_minigame_questions.js";
 export const MINIGAME_EVOLUTION = Object.freeze({
   questionsCollection: "game_questions",
@@ -387,8 +403,14 @@ function validateMigration(value, source) {
   if (!["required", "none"].includes(value.mode))
     fail("plan.migration.mode", "must be required or none");
   migrationFiles(value.newFiles, "plan.migration.newFiles");
-  if (![RELEASE_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER].includes(value.verifier))
+  if (![RELEASE_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER].includes(value.verifier))
     fail("plan.migration.verifier", "unsupported verifier");
+  if (value.verifier === HOME_LETTER_VERIFIER || value.newFiles.some((name) => homeLetterMigrations.includes(name))) {
+    if (value.verifier !== HOME_LETTER_VERIFIER || value.mode !== "required" ||
+        source.requiredMigrationFiles.at(-1) !== "1797206400_archive_dates.js" ||
+        JSON.stringify(value.newFiles) !== JSON.stringify(homeLetterMigrations))
+      fail("plan.migration", "须从归档日期基线按顺序同时执行首页信和玩家登录有效期两项迁移");
+  }
   if (value.verifier === CONTEXT_VERIFIER &&
       (value.mode !== "required" || JSON.stringify(value.newFiles) !== JSON.stringify([CONTEXT_MIGRATION])))
     fail("plan.migration", "context evolution supports only the reviewed single migration");
@@ -488,7 +510,9 @@ export function validateReleasePlan(value, options = {}) {
 }
 
 export function validateAllowedDelta(value, plan) {
-  const extraKeys = value.verifier === CONTEXT_VERIFIER
+  const extraKeys = value.verifier === HOME_LETTER_VERIFIER
+    ? ["homeLetterEvolution", "playerAuthEvolution"]
+    : value.verifier === CONTEXT_VERIFIER
     ? ["contextEvolution"]
     : value.verifier === MINIGAME_VERIFIER
       ? ["minigameEvolution"]
@@ -496,8 +520,14 @@ export function validateAllowedDelta(value, plan) {
   exactKeys(value, [...ALLOWED_DELTA_KEYS, ...extraKeys], "allowedDelta");
   if (value.schemaVersion !== ALLOWED_DELTA_SCHEMA_VERSION)
     fail("allowedDelta.schemaVersion", `must be ${ALLOWED_DELTA_SCHEMA_VERSION}`);
-  if (![RELEASE_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER].includes(value.verifier))
+  if (![RELEASE_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER].includes(value.verifier))
     fail("allowedDelta.verifier", "unsupported verifier");
+  if (value.verifier === HOME_LETTER_VERIFIER &&
+      (canonicalJson(value.homeLetterEvolution) !== canonicalJson(homeLetterEvolution) ||
+       canonicalJson(value.playerAuthEvolution) !== canonicalJson(playerAuthEvolution) ||
+       JSON.stringify(value.newMigrationFiles) !== JSON.stringify(homeLetterMigrations) ||
+       [value.newCollections, value.newSchemaObjects, value.emptyTables].some((items) => !Array.isArray(items) || items.length)))
+    fail("allowedDelta", "首页信或玩家登录有效期的允许差异与审核范围不符");
   if (value.verifier === CONTEXT_VERIFIER) {
     exactKeys(value.contextEvolution, Object.keys(CONTEXT_EVOLUTION), "allowedDelta.contextEvolution");
     if (canonicalJson(value.contextEvolution) !== canonicalJson(CONTEXT_EVOLUTION) ||
@@ -518,6 +548,8 @@ export function validateAllowedDelta(value, plan) {
     value.newMigrationFiles,
     "allowedDelta.newMigrationFiles",
   );
+  if (value.verifier !== HOME_LETTER_VERIFIER && newMigrationFiles.some((name) => homeLetterMigrations.includes(name)))
+    fail("allowedDelta.verifier", "首页信和玩家登录有效期迁移必须使用专属校验器");
   if (!Array.isArray(value.newCollections))
     fail("allowedDelta.newCollections", "expected an array");
   const collectionNames = [];

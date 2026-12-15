@@ -3,6 +3,7 @@ import { Alert, App, Button, Empty, Form, Input, Modal, Space, Spin, Tag, Typogr
 import { PlusOutlined, ReloadOutlined } from "@ant-design/icons";
 import { GameRequestError } from "./api";
 import { HomeLetterFields } from "./components/HomeLetterFields";
+import { LivePreview } from "./preview/LivePreview";
 import type { AdminHomeLetter } from "./contracts";
 import {
   homeLetterAudienceLabels, homeLetterFrequencyLabels, homeLetterStatusLabels, homeLetterTemplateLabels,
@@ -200,7 +201,7 @@ export function HomeLettersPage({ readOnly }: { readOnly: boolean }) {
       <EditorDrawer
         className="admin-home-letter-editor"
         title={row ? readOnly ? "查看首页信" : "编辑首页信" : "新建首页信"}
-        width="min(760px, 100%)"
+        width={1280}
         open={open}
         destroyOnHidden
         closable={!busy}
@@ -267,21 +268,23 @@ export function HomeLettersPage({ readOnly }: { readOnly: boolean }) {
               />
             ) : saveError && <Alert type="error" showIcon message={saveError.message} />}
             {busy && <span role="status">正在提交首页信变更…</span>}
-            <Form
-              name="home-letter-editor"
-              className={readOnly ? "admin-home-letter-audit-form" : undefined}
-              form={form}
-              layout="vertical"
-              disabled={readOnly || busy || !canWrite}
-              initialValues={row ? toHomeLetterInput(row) : homeLetterDefaults}
-              clearOnDestroy
-              scrollToFirstError={{ focus: true }}
-              onValuesChange={() => setDirty(true)}
-              onFinish={save}
-            >
-              <HomeLetterFields open={open} readOnly={readOnly} disabled={!canWrite || busy}
-                wasPublished={row?.status === "published"} />
-            </Form>
+            <LivePreview form={form} kind="home_letter" active={open}>
+              <Form
+                name="home-letter-editor"
+                className={readOnly ? "admin-home-letter-audit-form" : undefined}
+                form={form}
+                layout="vertical"
+                disabled={readOnly || busy || !canWrite}
+                initialValues={row ? toHomeLetterInput(row) : homeLetterDefaults}
+                clearOnDestroy
+                scrollToFirstError={{ focus: true }}
+                onValuesChange={() => setDirty(true)}
+                onFinish={save}
+              >
+                <HomeLetterFields open={open} readOnly={readOnly} disabled={!canWrite || busy}
+                  wasPublished={row?.status === "published"} />
+              </Form>
+            </LivePreview>
           </div>
         )}
       </EditorDrawer>

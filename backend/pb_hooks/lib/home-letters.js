@@ -5,8 +5,10 @@ const { only } = require("./extra-validation.js");
 const letters = "game_home_letters";
 const views = "game_home_letter_views";
 const sort = "-priority,-updated,-id";
+const legacyTemplates = ["welcome", "invitation", "announcement"];
+const templates = [...legacyTemplates, "immersive"];
 const playerFields = [
-  "template", "themeMode", "badgeText", "title", "subtitle", "heroType",
+  "template", "hideTitle", "themeMode", "badgeText", "title", "subtitle", "heroType",
   "heroUrl", "heroPosterUrl", "heroLoop", "content", "buttonText", "actionUrl", "dismissible",
 ];
 const configFields = [
@@ -17,6 +19,7 @@ const inputFields = [...configFields, "recipientIds", "reason", "expectedVersion
 const defaults = {
   status: "draft",
   template: "welcome",
+  hideTitle: false,
   themeMode: "auto",
   badgeText: "",
   subtitle: "",
@@ -93,19 +96,31 @@ function receipt(row) {
   };
 }
 
-function forHome(app, playerId) {
+function supportedTemplates(header) {
+  if (!header?.trim()) return new Set(legacyTemplates);
+  return new Set(header.split(",").map((name) => name.trim()).filter((name) => templates.includes(name)));
+}
+
+function presentation(row, fields = playerFields, jsonFields = []) {
+  const dto = db.pick(row, fields, jsonFields);
+  dto.hideTitle = dto.template === "immersive" && dto.hideTitle === true;
+  return dto;
+}
+
+function forHome(app, playerId, header) {
   if (!available(app)) return undefined;
   try {
     const now = Date.now();
+    const supported = supportedTemplates(header);
     const candidates = db.all(app, letters, "status='published'", {}, sort);
     if (!candidates.length) return { items: [] };
     const seen = new Map(db.all(app, views, "player={:playerId}", { playerId })
       .map((row) => [row.getString("letter"), receipt(row)]));
     const items = [];
     for (const letter of candidates) {
-      if (visibleTo(letter, playerId, now) &&
+      if (supported.has(letter.getString("template")) && visibleTo(letter, playerId, now) &&
           frequencyAllows(frequencyConfig(letter), seen.get(letter.id), now)) {
-        items.push(db.pick(letter, playerFields));
+        items.push(presentation(letter));
         if (items.length === 3) break;
       }
     }
@@ -138,6 +153,8 @@ function ack(e, id, body) {
       result = prior;
       return;
     }
+    if (action === "dismiss" && !letter.getBool("dismissible"))
+      r.fail("INVALID_INPUT", "此首页信需要点击主按钮确认，不能手动关闭");
     if (!frequencyAllows(frequencyConfig(letter), prior, now))
       r.fail("NOT_FOUND", "首页信不可用", 404);
     const changes = {
@@ -215,18 +232,26 @@ function normalize(app, input) {
   const cooldown = input.cooldownHours;
   if (!Number.isFinite(cooldown) || cooldown < 0)
     r.fail("INVALID_INPUT", "冷却小时数须为大于或等于 0 的数字");
+  const template = choice(input.template, templates, "卡片模板");
+  const hideTitle = flag(input.hideTitle, "隐藏页面标题") && template === "immersive";
+  const content = r.text(input.content, "正文", 16000, false);
+  const badgeText = r.text(input.badgeText, "角标文案", 32, false);
+  const subtitle = r.text(input.subtitle, "副说明", 160, false);
+  if (hideTitle && heroType === "none" && !content && !badgeText && !subtitle)
+    r.fail("INVALID_INPUT", "隐藏页面标题时，请至少设置主视觉、正文、角标或副说明中的一项");
   return {
     status: choice(input.status, ["draft", "published", "archived"], "状态"),
-    template: choice(input.template, ["welcome", "invitation", "announcement"], "卡片模板"),
+    template,
+    hideTitle,
     themeMode: choice(input.themeMode, ["auto", "dark", "light"], "主题模式"),
-    badgeText: r.text(input.badgeText, "角标文案", 32, false),
+    badgeText,
     title: r.text(input.title, "标题", 80),
-    subtitle: r.text(input.subtitle, "副说明", 160, false),
+    subtitle,
     heroType,
     heroUrl: heroType === "none" ? "" : heroUrl,
     heroPosterUrl: playable ? poster : "",
     heroLoop: playable && loop,
-    content: r.text(input.content, "正文", 16000, false),
+    content,
     buttonText: r.text(input.buttonText, "主按钮文案", 40, false),
     actionUrl: url(input.actionUrl, "跳转地址", true),
     dismissible: flag(input.dismissible, "允许手动关闭"),
@@ -252,7 +277,7 @@ function stats(app, id = "") {
 }
 
 function config(row) {
-  return db.pick(row, configFields, ["recipientIds"]);
+  return presentation(row, configFields, ["recipientIds"]);
 }
 
 function adminDto(row, counts) {
@@ -370,4 +395,4 @@ function requireAvailable(app) {
   if (!available(app)) r.fail("BACKEND_NOT_READY", "首页信尚未完成迁移", 409);
 }
 
-module.exports = { forHome, ack, admin, frequencyAllows };
+module.exports = { forHome, ack, admin, frequencyAllows, supportedTemplates };

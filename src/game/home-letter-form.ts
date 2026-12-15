@@ -9,6 +9,7 @@ export const homeLetterDefaults: HomeLetterFormValues = {
   badgeText: "",
   status: "draft",
   template: "welcome",
+  hideTitle: false,
   themeMode: "auto",
   heroType: "none",
   heroUrl: "",
@@ -45,6 +46,12 @@ export function homeLetterLinkError(value?: string, options: { required?: boolea
     : "请输入可访问的 HTTP(S) 链接";
 }
 
+export function homeLetterContentError(values: HomeLetterFormValues) {
+  if (values.template === "immersive" && values.hideTitle && (values.heroType ?? "none") === "none" &&
+      ![values.content, values.badgeText, values.subtitle].some((value) => value?.trim()))
+    return "隐藏页面标题时，请至少设置主视觉、正文、角标或副说明中的一项";
+}
+
 export function homeLetterDateError(start?: string, end?: string) {
   if (start && end && Date.parse(start) >= Date.parse(end)) return "结束时间须晚于开始时间";
 }
@@ -70,6 +77,7 @@ export function toHomeLetterInput(values: HomeLetterFormValues): AdminHomeLetter
     badgeText: values.badgeText ?? "",
     status: values.status,
     template: values.template,
+    hideTitle: values.template === "immersive" && values.hideTitle === true,
     themeMode: values.themeMode,
     heroType,
     heroUrl: mediaType ? values.heroUrl ?? "" : "",

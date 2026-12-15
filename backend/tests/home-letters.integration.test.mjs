@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createTestServer } from "./server.mjs";
+import immersiveDelta from "../deploy/1panel/allowed-delta.immersive-home-letters.json" with { type: "json" };
 
 const migration = "1796600000_home_letters.js";
 const letters = "game_home_letters";
@@ -52,9 +53,9 @@ ${script}
 
 const summary = (directory) => runVerifier(directory, "print(json.dumps(runner._sqlite_summary(sys.argv[2])))");
 
-async function migrationNames() {
+async function migrationNames(through = migration) {
   const names = await readdir(new URL("../pb_migrations", import.meta.url));
-  return names.filter((name) => /^\d+_.+\.js$/.test(name) && name <= migration).sort();
+  return names.filter((name) => /^\d+_.+\.js$/.test(name) && name <= through).sort();
 }
 
 function sqlite(directory, read, readOnly = true) {
@@ -66,6 +67,226 @@ function sqlite(directory, read, readOnly = true) {
     db.close();
   }
 }
+
+test("归档日期基线双迁移：独立演练与实际升级均保留账号、首页信和回执，激活后按能力投放", timeout, async (context) => {
+  const files = await migrationNames("1797206400_archive_dates.js");
+  assert.deepEqual(await migrationNames(immersiveDelta.newMigrationFiles.at(-1)), [...files, ...immersiveDelta.newMigrationFiles]);
+  const server = await createTestServer({ migrationNames: files });
+  context.after(() => server.stop());
+  const password = "L-" + randomUUID();
+  ok(await server.request("/api/collections/game_players/records", {
+    token: server.superToken, method: "POST",
+    body: { account: "letter_upgrade", displayName: "升级验证", password, passwordConfirm: password, status: "active" },
+  }));
+  const { token } = ok(await server.request("/api/collections/game_players/auth-with-password", {
+    method: "POST", body: { identity: "letter_upgrade", password },
+  }));
+  const publish = (body) => server.request(root + admin, {
+    method: "POST", token: server.adminToken, body: { status: "published", ...body },
+  });
+  const ack = (id, action) => server.request(root + "/home-letters/" + id + "/ack", {
+    method: "POST", token, body: { action, requestId: randomUUID() },
+  });
+  const home = async (header) => {
+    const headers = new Headers({ Authorization: token });
+    if (header) headers.set("X-Home-Letter-Templates", header);
+    const response = await fetch(server.base + root + "/home", { headers });
+    assert.equal(response.status, 200);
+    return (await response.json()).homeLetters.items;
+  };
+  const seen = ok(await publish({ title: "已阅" }));
+  ok(await ack(seen.id, "dismiss"));
+  for (const [priority, template] of ["welcome", "invitation", "announcement"].entries())
+    ok(await publish({ title: template, template, priority }));
+  const legacy = await home();
+  assert.equal(legacy.length, 3);
+  const source = server.dataDirectory();
+  sqlite(source, (db) => db.exec("ANALYZE game_players; ANALYZE game_admins; ANALYZE game_home_letters;"), false);
+  const before = summary(source);
+  let rehearsal;
+  let baseline;
+  await server.upgradeMigrations({
+    restoreCopy: true,
+    targetMigrationNames: [...files, ...immersiveDelta.newMigrationFiles],
+    verifyRehearsal: (rehearsalDir, migratedDir) => {
+      rehearsal = summary(rehearsalDir);
+      baseline = summary(migratedDir);
+    },
+  });
+  const restored = server.dataDirectory();
+  assert.notEqual(source, restored);
+  assert.deepEqual(summary(source), before);
+  assert.equal(before.collections.game_players.authTokenDuration, 86400);
+  assert.equal(before.collections.game_admins.authTokenDuration, 86400);
+  assert.equal(rehearsal.collections.game_players.authTokenDuration, 2592000);
+  assert.deepEqual(rehearsal.collections.game_admins, before.collections.game_admins);
+  assert.deepEqual(summary(restored), baseline);
+  assert.notEqual(rehearsal.collections.game_players.updated, baseline.collections.game_players.updated);
+  assert.deepEqual(baseline.collections.game_admins, before.collections.game_admins);
+  for (const name of ["game_players", "game_admins"]) {
+    assert.deepEqual(rehearsal.tables[name], before.tables[name]);
+    assert.deepEqual(baseline.tables[name], before.tables[name]);
+  }
+  const evidence = runVerifier(restored, `
+import copy, sqlite3
+before, delta, rehearsal = json.load(sys.stdin)
+after = runner._sqlite_summary(sys.argv[2])
+def verify(state):
+    return runner._validate_migration_delta(before, state, delta, delta["newMigrationFiles"])
+def reject(check, code, case):
+    try:
+        check()
+    except runner.ReleaseError as err:
+        assert err.code == code, (case, err.code)
+    else:
+        raise AssertionError(case)
+verify(rehearsal)
+result = verify(after)
+runner._equivalent_rehearsed_outcome(rehearsal, after, delta)
+runner._validate_post_switch_structure(after, after, delta)
+for name in ("game_admins", "game_players"):
+    wrong = copy.deepcopy(before)
+    wrong["collections"][name]["authTokenDuration"] = 86401
+    reject(lambda: runner._validate_migration_delta(wrong, after, delta, delta["newMigrationFiles"]), "delta_mismatch", name)
+def drift(sql, args=()):
+    origin = sqlite3.connect("file:" + sys.argv[2] + "?mode=ro", uri=True)
+    path = sys.argv[2] + ".drift"
+    db = sqlite3.connect(path)
+    origin.backup(db)
+    origin.close()
+    db.execute(sql, args)
+    db.commit()
+    db.close()
+    return runner._sqlite_summary(path)
+for table in ("_collections", "game_home_letters", "game_players"):
+    refreshed = drift("UPDATE sqlite_stat1 SET stat='999 1' WHERE tbl=? AND idx IS NOT NULL", (table,))
+    assert verify(refreshed)["refreshedSqliteStatisticCount"] > 0, table
+    runner._equivalent_rehearsed_outcome(rehearsal, refreshed, delta)
+for stamp in (before["collections"]["game_players"]["updated"], "2000-01-01 00:00:00.000Z", "2099-02-30 00:00:00.000Z", "时间无效"):
+    changed = drift("UPDATE _collections SET updated=? WHERE name='game_players'", (stamp,))
+    reject(lambda: verify(changed), "delta_mismatch", stamp)
+for sql in [
+    "UPDATE game_home_letters SET title='drift'",
+    "UPDATE game_home_letters SET hideTitle=1",
+    "UPDATE game_home_letters SET template='immersive'",
+    "DELETE FROM game_home_letter_views",
+    "UPDATE game_home_letter_views SET viewCount=99",
+    "DROP INDEX idx_game_home_letters_delivery",
+    "ALTER TABLE game_home_letters ADD COLUMN unexpected TEXT",
+    "UPDATE _collections SET listRule='' WHERE name='game_home_letters'",
+    "UPDATE _collections SET viewRule='' WHERE name='game_home_letter_views'",
+    "UPDATE _collections SET updated='2000-01-01 00:00:00.000Z' WHERE name='game_home_letters'",
+    "UPDATE game_players SET displayName='drift'",
+    "UPDATE game_admins SET displayName='drift'",
+    "UPDATE _collections SET options=json_set(options,'$.authToken.duration',2591999) WHERE name='game_players'",
+    "UPDATE _collections SET options=json_set(options,'$.authToken.secret','drift') WHERE name='game_players'",
+    "UPDATE _collections SET options=json_set(options,'$.fileToken.duration',999) WHERE name='game_players'",
+    "UPDATE _collections SET viewRule='' WHERE name='game_players'",
+    "UPDATE _collections SET fields='[]' WHERE name='game_players'",
+    "UPDATE _collections SET indexes='[]' WHERE name='game_players'",
+    "DROP INDEX idx_game_players_account",
+    "UPDATE _collections SET options=json_set(options,'$.authToken.duration',2592000) WHERE name='game_admins'",
+    "UPDATE _collections SET updated='2099-01-01 00:00:00.000Z' WHERE name='game_admins'",
+    "UPDATE _collections SET listRule='' WHERE name='game_admins'",
+    "UPDATE sqlite_stat1 SET stat='999 1' WHERE tbl='game_admins'",
+    "DELETE FROM sqlite_stat1 WHERE tbl='game_players'",
+    "INSERT INTO sqlite_stat1 VALUES('game_players','idx_unreviewed','1 1')",
+    "DELETE FROM _migrations WHERE file='1797292800_immersive_home_letters.js'",
+    "DELETE FROM _migrations WHERE file='1797292900_player_auth_token_30d.js'",
+    "INSERT INTO _migrations (file, applied) VALUES('1797293000_extra.js',1)",
+    "UPDATE _collections SET fields=replace(fields,'|immersive','|other') WHERE name='game_home_letters'",
+    "UPDATE _collections SET fields=replace(fields,'bool3305364207','bool3305364208') WHERE name='game_home_letters'",
+    "UPDATE _migrations SET applied=1 WHERE file='1796600000_home_letters.js'",
+]:
+    changed = drift(sql)
+    reject(lambda: verify(changed), "delta_mismatch", sql)
+    if "game_players" in sql or "game_admins" in sql:
+        reject(lambda: runner._equivalent_rehearsed_outcome(rehearsal, changed, delta), "migration_outcome_mismatch", sql)
+        if "UPDATE _collections" in sql:
+            reject(lambda: runner._validate_post_switch_structure(after, changed, delta), "data_verification_failed", sql)
+    if "SET title=" in sql or "SET viewCount=" in sql:
+        runner._validate_post_switch_structure(after, changed, delta)
+    if "SET template=" in sql or "SET hideTitle" in sql:
+        reject(lambda: runner._validate_post_switch_structure(after, changed, delta), "activation_detected", sql)
+print(json.dumps(result))
+`, JSON.stringify([before, immersiveDelta, rehearsal]));
+  assert.equal(evidence.addedMigrationCount, 2);
+  assert.deepEqual(evidence.playerAuthEvolution, immersiveDelta.playerAuthEvolution);
+  assert.equal(evidence.preservedPlayerRowCount, 1);
+  assert.equal(evidence.preservedAdminRowCount, 1);
+  assert.equal(evidence.preservedLetterRowCount, 4);
+  assert.equal(evidence.preservedReceiptRowCount, 1);
+  assert.deepEqual(await home(), legacy);
+  assert(legacy.every((letter) => letter.hideTitle === false));
+  await server.restart();
+  assert.deepEqual(summary(restored), baseline);
+  const preflight = await fetch(server.base + root + "/home", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "http://127.0.0.1:5190",
+      "Access-Control-Request-Method": "GET",
+      "Access-Control-Request-Headers": "authorization,x-home-letter-templates",
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers.get("access-control-allow-headers"), /x-home-letter-templates/i);
+  const immersive = { template: "immersive", title: "星轨", hideTitle: true, priority: 100 };
+  const empty = await publish({ ...immersive, content: "  " });
+  rejects(empty, 400, "INVALID_INPUT");
+  assert.match(empty.data.error.message, /隐藏页面标题/);
+  rejects(await publish({ ...immersive, hideTitle: "true" }), 400, "INVALID_INPUT");
+  const forced = ok(await publish({ ...immersive, subtitle: "须确认", dismissible: false }));
+  const all = "welcome,invitation,announcement,immersive";
+  assert.deepEqual(await home(), legacy);
+  const queue = await home(all);
+  assert.equal(queue.length, 3);
+  assert.equal(queue[0].id, forced.id);
+  assert.equal(queue[0].hideTitle, true);
+  assert.deepEqual(await home("unknown, immersive"), [queue[0]]);
+  assert.deepEqual(await home("unknown"), []);
+  for (const priority of [99, 98]) ok(await publish({ ...immersive, content: "星轨第 " + priority + " 封", priority }));
+  assert.deepEqual(await home(), legacy);
+  assert.deepEqual((await home(all)).map(({ template }) => template), Array(3).fill("immersive"));
+  rejects(await ack(forced.id, "dismiss"), 400, "INVALID_INPUT");
+  assert.equal(ok(await ack(forced.id, "cta")).viewCount, 1);
+  const patch = (body) => server.request(root + admin + "/" + forced.id, {
+    method: "PATCH", token: server.adminToken, body,
+  });
+  const next = ok(await patch({ expectedVersion: forced.version, hideTitle: false }));
+  assert.notEqual(next.version, forced.version);
+  rejects(await patch({ expectedVersion: forced.version, hideTitle: true }), 409, "VERSION_CONFLICT");
+  ok(await patch({ template: "welcome", hideTitle: true }));
+  const rows = ok(await server.request(root + admin, { token: server.adminToken })).items;
+  assert.equal(rows.find(({ id }) => id === forced.id).hideTitle, false);
+  assert.equal(sqlite(restored, (db) => db.prepare("SELECT hideTitle FROM game_home_letters WHERE id=?").get(forced.id).hideTitle), 0);
+  const saved = summary(restored);
+  await assert.rejects(() => server.attemptDowngrade(), (error) => {
+    assert.match(String(error.stderr) + String(error.stdout), /玩家登录有效期只允许前向迁移，禁止降级/);
+    return true;
+  });
+  assert.deepEqual(summary(restored), saved);
+});
+
+test("沉浸首页信禁止降级，玩家有效期基线异常时拒绝迁移且不写入账本", timeout, async (context) => {
+  const [homeMigration, authMigration] = immersiveDelta.newMigrationFiles;
+  const server = await createTestServer({ migrationNames: await migrationNames(homeMigration) });
+  context.after(() => server.stop());
+  const directory = server.dataDirectory();
+  const saved = summary(directory);
+  await assert.rejects(() => server.attemptDowngrade(), (error) => {
+    assert.match(String(error.stderr) + String(error.stdout), /沉浸首页信只允许前向迁移，禁止降级/);
+    return true;
+  });
+  assert.deepEqual(summary(directory), saved);
+  sqlite(directory, (db) => db.exec("UPDATE _collections SET options=json_set(options,'$.authToken.duration',86401) WHERE name='game_players'"), false);
+  const drifted = summary(directory);
+  const targetMigrationNames = await migrationNames(authMigration);
+  await assert.rejects(() => server.upgradeMigrations({ targetMigrationNames }), (error) => {
+    assert.match(String(error.stderr) + String(error.stdout), /玩家登录有效期迁移基线不符/);
+    return true;
+  });
+  assert.deepEqual(summary(directory), drifted);
+});
 
 function inspectSchema(directory) {
   sqlite(directory, (db) => {
@@ -312,7 +533,7 @@ print(json.dumps(runner._validate_migration_delta(
     const [playerLetter] = (await getHome(alice)).homeLetters.items;
     assert.deepEqual(Object.keys(playerLetter).sort(), [
       "actionUrl", "badgeText", "buttonText", "content", "dismissible", "heroLoop", "heroPosterUrl",
-      "heroType", "heroUrl", "id", "subtitle", "template", "themeMode", "title",
+      "heroType", "heroUrl", "hideTitle", "id", "subtitle", "template", "themeMode", "title",
     ]);
     assert.equal(playerLetter.heroUrl, input.heroUrl);
     assert.equal(playerLetter.actionUrl, published.actionUrl);

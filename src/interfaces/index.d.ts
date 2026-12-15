@@ -79,12 +79,31 @@ export interface ParagraphConfig {
 
 export type ParagraphConfigList = ParagraphConfig[];
 
+export interface LetterCoverMeta {
+  badge?: string;
+  seal?: string;
+  footer?: string;
+  lead?: string;
+  route?: string;
+  stampCenter?: string;
+  stampBottom?: string;
+}
+
 export interface TLetterecord {
   id: string;
   paragraphConfigList: ParagraphConfigList;
   bgImages?: string[];
   from: string;
-  type: "modern" | "classical" | "magic" | "aurora" | "editorial" | "celestial";
+  type:
+    | "modern"
+    | "classical"
+    | "magic"
+    | "aurora"
+    | "editorial"
+    | "celestial"
+    | "celadon"
+    | "nocturne"
+    | "postmark";
   created: string;
   updated: string;
   title?: string;
@@ -93,6 +112,7 @@ export interface TLetterecord {
   /* 页面主音频 一般用于当前页面播放背景音乐之类的场景 */
   mainAudio?: string;
   hintText?: string;
+  coverMeta?: LetterCoverMeta;
   speed?: number;
 }
 

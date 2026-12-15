@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  homeLetterCooldownError, homeLetterCountError, homeLetterDateError,
+  homeLetterContentError, homeLetterCooldownError, homeLetterCountError, homeLetterDateError,
   homeLetterDefaults, homeLetterHeroMedia, homeLetterLinkError, toHomeLetterInput,
 } from "../src/game/home-letter-form.ts";
 import {
@@ -58,8 +58,30 @@ test("首页信保存裁剪条件字段并阻止回传统计和账号信息", ()
   assert.deepEqual([active.recipientIds, active.maxCount, active.cooldownHours], [draft.recipientIds, 2, 0.5]);
 });
 
+test("沉浸模板裁剪隐藏标题，并拒绝仅有按钮的空展示", () => {
+  const draft = { ...homeLetterDefaults, title: "读屏标题", template: "immersive", hideTitle: true,
+    content: "   ", buttonText: "确认", actionUrl: "/rewards" };
+  assert.match(homeLetterContentError(draft), /隐藏页面标题/);
+  for (const field of ["content", "subtitle", "badgeText"])
+    assert.equal(homeLetterContentError({ ...draft, [field]: "可见" }), undefined);
+  assert.equal(homeLetterContentError({ ...draft, heroType: "lottie" }), undefined);
+  assert.equal(toHomeLetterInput(draft).hideTitle, true);
+  for (const template of ["welcome", "invitation", "announcement"]) {
+    assert.equal(homeLetterContentError({ ...draft, template }), undefined);
+    assert.equal(toHomeLetterInput({ ...draft, template }).hideTitle, false);
+  }
+});
+
+test("Lottie 文件接受 10 MiB 边界并在读取超限文件前拒绝", async () => {
+  const { validateLottieFile } = await import("../src/services/lottie.ts");
+  const file = { name: "star.json", size: 10 * 1024 * 1024,
+    text: async () => JSON.stringify({ v: "5", fr: 30, ip: 0, op: 60, layers: [] }) };
+  await validateLottieFile(file);
+  await assert.rejects(validateLottieFile({ ...file, size: file.size + 1, text: () => assert.fail() }), /10 MiB/);
+});
+
 test("首页信选择项和审计标签都使用运营术语", () => {
-  assert.deepEqual(homeLetterTemplateLabels, { welcome: "星遇欢迎礼卡", invitation: "星轨邀请函", announcement: "星闻公告卡" });
+  assert.deepEqual(homeLetterTemplateLabels, { welcome: "星遇欢迎礼卡", invitation: "星轨邀请函", announcement: "星闻公告卡", immersive: "极光沉浸玻璃" });
   assert.deepEqual(Object.values(homeLetterThemeLabels), ["跟随应用", "强制暗夜", "强制日间"]);
   assert.deepEqual(Object.values(homeLetterStatusLabels), ["草稿", "已发布", "已归档"]);
   assert.deepEqual(Object.values(homeLetterAudienceLabels), ["全体玩家", "指定玩家"]);

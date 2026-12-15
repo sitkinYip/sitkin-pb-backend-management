@@ -666,6 +666,9 @@ select {
 .admin-media-input-row > .ant-btn {
   flex: none;
 }
+.admin-media-input-row input[type="file"][hidden] {
+  display: none;
+}
 .admin-media-preview {
   display: grid;
   place-items: center;
@@ -1132,6 +1135,7 @@ select {
 .admin-live-editor[data-device="桌面"] .admin-live-columns { grid-template-columns: minmax(0, 1fr); }
 .admin-live-editor[data-device="桌面"] .admin-live-preview { position: static; }
 .admin-live-editor[data-device="桌面"] iframe { width: 1200px; max-width: none; }
+.admin-home-letter-editor .admin-live-editor[data-device="手机"] iframe { min-width: 0; }
 @container (max-width: 760px) {
   .admin-live-tabs { display: block; }
   .admin-live-columns { display: block; }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "antd";
 import type { AnimationItem } from "lottie-web";
-import { parseLottieJson } from "../../services/lottie";
+import { maxLottieBytes, parseLottieJson } from "../../services/lottie";
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -53,23 +53,26 @@ export function LottiePreview({ url }: { url: string }) {
         import("lottie-web/build/player/lottie_light"),
         fetch(source, {
           credentials: "omit",
-          signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
         }),
       ]);
       if (!response.ok) throw new Error("无法读取 Lottie 文件。");
-      const data = prepareData(await response.text(), response.url || source.href);
+      if (Number(response.headers.get("content-length")) > maxLottieBytes) throw new Error("文件超过 10 MiB");
+      const blob = await response.blob();
+      if (blob.size > maxLottieBytes) throw new Error("文件超过 10 MiB");
+      const data = prepareData(await blob.text(), response.url || source.href);
       if (signal.aborted) return;
       const settings = {
         container,
         animationData: data,
         renderer: "svg" as const,
-        autoplay: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        autoplay: !(typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches),
         loop: false,
         autoloadSegments: false,
       };
       const instance = lottie.loadAnimation(settings);
       player.current = instance;
-      timer = setTimeout(fail, 12_000);
+      timer = setTimeout(fail, 20_000);
       instance.addEventListener("data_failed", fail);
       instance.addEventListener("error", fail);
       instance.addEventListener("DOMLoaded", () => {
@@ -99,7 +102,7 @@ export function LottiePreview({ url }: { url: string }) {
       {status === "loading" && <div role="status">正在加载 Lottie 动效…</div>}
       {status === "error" && (
         <div className="admin-media-preview-error" role="alert">
-          Lottie 动效加载失败，请确认文件格式正确、链接可访问，且 CDN 允许后台跨域读取。
+          Lottie 动效加载失败，请确认文件不超过 10 MiB、格式正确、链接可访问，且 CDN 允许后台跨域读取。
         </div>
       )}
       {status === "ready" && (

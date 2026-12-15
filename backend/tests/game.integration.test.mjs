@@ -15,6 +15,68 @@ test("admin password limit preserves existing rules and requires the global limi
   assert.throws(() => withAdminPasswordLimit({ ...previous, enabled: false }));
 });
 
+test("玩家登录有效期为 30 天，改密、重置密码和停用立即撤销旧令牌；管理员仍为 24 小时", { timeout: 120_000 }, async (context) => {
+  const server = await createTestServer();
+  context.after(() => server.stop());
+  const login = async (collection, identity, password, seconds) => {
+    const start = Math.floor(Date.now() / 1000);
+    const response = await server.request(`/api/collections/${collection}/auth-with-password`, {
+      method: "POST", body: { identity, password },
+    });
+    const end = Math.floor(Date.now() / 1000);
+    assert.equal(response.status, 200);
+    const { token, record } = response.data;
+    const claims = JSON.parse(Buffer.from(token.split(".")[1], "base64url"));
+    assert.equal(claims.id, record.id);
+    assert.equal(claims.collectionId, record.collectionId);
+    assert.equal(claims.type, "auth");
+    assert.equal(claims.refreshable, true);
+    assert.ok(Number.isInteger(claims.iat) && claims.iat >= start && claims.iat <= end);
+    assert.equal(claims.exp - claims.iat, seconds);
+    return token;
+  };
+  const admin = await login("game_admins", server.adminAccount, server.adminPassword, 86400);
+  const command = async (route, body) => {
+    const response = await server.request(`/api/questions/v1/admin/players${route}`, {
+      token: admin, method: "POST", body: { ...body, requestId: randomUUID() },
+    });
+    assert.equal(response.status, 200);
+    return response.data;
+  };
+  const account = "token_lifetime";
+  const initial = `P-${randomUUID()}`;
+  const changed = `C-${randomUUID()}`;
+  const reset = `R-${randomUUID()}`;
+  const { id } = await command("", { account, displayName: "登录验证", password: initial });
+  const action = (name, password) => command(`/${id}/actions`, {
+    action: name, password, reason: "验证旧令牌失效",
+  });
+  const me = async (token) => (await server.request("/api/questions/v1/me", { token })).status;
+  const playerLogin = async (password) => {
+    const token = await login("game_players", account, password, 2592000);
+    assert.equal(await me(token), 200);
+    return token;
+  };
+  const first = await playerLogin(initial);
+  const change = await server.request("/api/questions/v1/me/change-password", {
+    method: "POST", token: first,
+    body: { oldPassword: initial, password: changed, passwordConfirm: changed },
+  });
+  assert.equal(change.status, 200);
+  assert.equal(await me(first), 401);
+  assert.equal(await me(change.data.token), 200);
+  const second = await playerLogin(changed);
+  await action("reset_password", reset);
+  assert.equal(await me(second), 401);
+  assert.equal(await me(change.data.token), 401);
+  const third = await playerLogin(reset);
+  await action("disable");
+  assert.equal(await me(third), 401);
+  await action("enable");
+  assert.equal(await me(third), 401);
+  await playerLogin(reset);
+});
+
 test(
   "real PocketBase: authentication, publication, all-user dispatch, settlement and redemption",
   { timeout: 120000 },
@@ -908,7 +970,7 @@ test(
         );
       },
     );
-    await t.test("新增信件样式和封面卡片图通过剧情接口保存与回读", async () => {
+    await t.test("剧情接口保存并回读信件样式、封面卡片图、装帧文案和开启提示", async () => {
       const coverImageUrl = "https://cdn.example.test/cover.png";
       const draft = {
         kind: "letter",
@@ -921,27 +983,63 @@ test(
         const { narratives } = ok(await call("/admin/catalog"));
         return narratives.find((row) => row.id === id).payload;
       };
-      const save = (variant, coverImageUrl) =>
+      const save = (variant, coverImageUrl, fields = {}) =>
         call(path, server.adminToken, "PATCH", {
           ...draft,
           requestId: randomUUID(),
-          payload: { ...draft.payload, variant, coverImageUrl },
+          payload: { ...draft.payload, variant, coverImageUrl, ...fields },
         });
 
-      assert.equal((await readPayload()).coverImageUrl, "");
-      for (const variant of ["aurora", "celestial", "editorial"]) {
+      const initial = await readPayload();
+      assert.equal(initial.coverImageUrl, "");
+      assert.ok(!Object.hasOwn(initial, "coverMeta"));
+      for (const variant of ["aurora", "celestial", "editorial", "celadon", "nocturne", "postmark"]) {
         ok(await save(variant, coverImageUrl));
         const saved = await readPayload();
         assert.equal(saved.variant, variant);
         assert.equal(saved.coverImageUrl, coverImageUrl);
+        assert.equal(saved.hintText, "");
       }
 
+      const coverMeta = {
+        badge: "云间来信", seal: "星河邮局", footer: "冬至寄出", lead: "见字如面",
+        route: "远山 · 亲启", stampCenter: "NORTH", stampBottom: "冬日限定",
+      };
+      const hintText = "  轻触拆信  ";
+      ok(await save("postmark", coverImageUrl, { coverMeta: { ...coverMeta, badge: " 云间来信 " }, hintText }));
+      const mailed = await readPayload();
+      assert.deepEqual(mailed.coverMeta, coverMeta);
+      assert.equal(mailed.hintText, hintText);
+      ok(await save("celadon", coverImageUrl, { coverMeta: mailed.coverMeta, hintText: "" }));
+      const celadon = await readPayload();
+      assert.deepEqual(celadon.coverMeta, coverMeta);
+      assert.equal(celadon.hintText, "");
+      for (const invalidMeta of [{ extra: "" }, { seal: "星".repeat(13) }, []]) {
+        const response = await save("postmark", coverImageUrl, { coverMeta: invalidMeta });
+        assert.equal(response.status, 400);
+        assert.equal(response.data.error.code, "INVALID_INPUT");
+        if (Object.hasOwn(invalidMeta, "extra"))
+          assert.equal(response.data.error.message, "封面装帧文案包含不支持的字段");
+      }
+      assert.deepEqual(await readPayload(), celadon);
+      ok(await save("postmark", coverImageUrl, { coverMeta: { badge: "  ", seal: "" } }));
+      assert.ok(!Object.hasOwn(await readPayload(), "coverMeta"));
+
+      const invalid = await save("constructor", coverImageUrl);
+      assert.equal(invalid.status, 400);
+      assert.equal(invalid.data.error.code, "INVALID_INPUT");
+      assert.equal(invalid.data.error.message, "信件样式无效");
+      assert.equal((await readPayload()).variant, "postmark");
       const rejected = await save("editorial", "ftp://cdn.example.test/cover.png");
       assert.equal(rejected.status, 400);
       assert.equal(rejected.data.error.code, "INVALID_INPUT");
       assert.equal((await readPayload()).coverImageUrl, coverImageUrl);
       ok(await save("editorial", ""));
       assert.equal((await readPayload()).coverImageUrl, "");
+      ok(await save("modern", "", { hintText: "", coverMeta: null }));
+      const traditional = await readPayload();
+      assert.equal(traditional.hintText, "点击开启信件");
+      assert.ok(!Object.hasOwn(traditional, "coverMeta"));
     });
     await t.test(
       "session closure blocks old narrative access without allowing new dispatch",
@@ -951,7 +1049,8 @@ test(
             kind: "letter",
             title: "授权信件",
             payload: {
-              variant: "modern",
+              variant: "postmark",
+              coverMeta: { seal: " 星河邮局 ", route: "", stampCenter: "NORTH" },
               paragraphs: [{ content: "只给完成冒险的你" }],
             },
           }),
@@ -985,6 +1084,9 @@ test(
             alice.token,
           ),
         );
+        const unlocked = ok(await call(route, alice.token)).payload;
+        assert.deepEqual(unlocked.coverMeta, { seal: "星河邮局", stampCenter: "NORTH" });
+        assert.equal(unlocked.hintText, "");
         ok(
           await command(`/admin/sessions/${story.id}/archive`, {
             reason: "版本下线",

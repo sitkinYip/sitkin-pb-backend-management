@@ -1,12 +1,45 @@
 const r = require(`${__hooks}/lib/rules.js`);
+const traditionalLetterVariants = ["modern", "classical", "magic"];
 const letterVariants = [
-  "modern",
-  "classical",
-  "magic",
+  ...traditionalLetterVariants,
   "aurora",
   "editorial",
   "celestial",
+  "celadon",
+  "nocturne",
+  "postmark",
 ];
+const coverMetaFields = {
+  badge: ["封面签标", 16],
+  seal: ["印章或印戳主文", 12],
+  footer: ["底栏落款或角签", 24],
+  lead: ["封面引语", 40],
+  route: ["寄件或启封行", 32],
+  stampCenter: ["邮戳中行文字", 16],
+  stampBottom: ["邮戳下行文字", 12],
+};
+
+function normalizeCoverMeta(input) {
+  if (input == null) return;
+  const source = r.object(input, "封面装帧文案");
+  const keys = Object.keys(source);
+  if (keys.some((key) => !Object.prototype.hasOwnProperty.call(coverMetaFields, key)))
+    r.fail("INVALID_INPUT", "封面装帧文案包含不支持的字段");
+  const coverMeta = {};
+  for (const key of keys) {
+    const [label, maxLength] = coverMetaFields[key];
+    const text = r.text(source[key] || "", label, maxLength, false);
+    if (text) coverMeta[key] = text;
+  }
+  return Object.keys(coverMeta).length ? coverMeta : undefined;
+}
+
+function openingHint(variant, value) {
+  const hint = r.text(value || "", "开启提示", 200, false);
+  if (traditionalLetterVariants.includes(variant))
+    return hint || "点击开启信件";
+  return hint ? value : "";
+}
 
 function payload(kind, input) {
   const p = r.object(input, "叙事内容");
@@ -27,16 +60,18 @@ function payload(kind, input) {
       };
     });
     if (!paragraphs.length) r.fail("INVALID_INPUT", "请添加至少一段信件内容");
+    const coverMeta = normalizeCoverMeta(p.coverMeta);
     return {
       variant: p.variant,
       description: r.text(p.description || "", "说明", 2000, false),
-      hintText: r.text(p.hintText || "点击开启信件", "开启提示", 200),
+      hintText: openingHint(p.variant, p.hintText),
       paragraphs,
       backgroundImages: r
         .list(p.backgroundImages || [], "背景图片", 30)
         .map((url) => r.safeUrl(url)),
       pageBackgroundUrl: r.safeUrl(p.pageBackgroundUrl || ""),
       coverImageUrl: r.safeUrl(p.coverImageUrl || ""),
+      ...(coverMeta ? { coverMeta } : {}),
       mainAudioUrl,
       typingSpeedMs: r.integer(p.typingSpeedMs ?? 60, "打字间隔", 1, 2000),
     };

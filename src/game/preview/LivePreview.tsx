@@ -52,10 +52,24 @@ export function LivePreview({
     "loading",
   );
   const [tab, setTab] = useState("编辑");
+  const [paused, setPaused] = useState(kind === "home_letter");
+  useEffect(() => {
+    const panel = preview.current;
+    if (!active || kind !== "home_letter" || !panel) return;
+    const sync = () => setPaused(panel.getClientRects().length === 0 || document.hidden);
+    const observer = new ResizeObserver(sync);
+    observer.observe(panel);
+    document.addEventListener("visibilitychange", sync);
+    sync();
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [active, kind]);
   const [device, setDevice] = useState("手机");
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [state, setState] = useState<EditorPreviewMessage["state"]>(
-    kind === "question"
+    kind === "home_letter" ? "single" : kind === "question"
       ? "unanswered"
       : kind === "reward"
         ? "available"
@@ -94,7 +108,7 @@ export function LivePreview({
       if (event.data.type === "sitkin:preview:ready") {
         if (
           event.data.version !== EDITOR_PREVIEW_VERSION ||
-          ((kind === "narrative" || kind === "session" || kind === "reward") &&
+          ((kind === "narrative" || kind === "session" || kind === "reward" || kind === "home_letter") &&
             (!Array.isArray(event.data.kinds) ||
               !event.data.kinds.includes(kind)))
         )
@@ -124,11 +138,12 @@ export function LivePreview({
         theme,
         state,
         draft,
+        ...(kind === "home_letter" ? { paused } : {}),
       };
       frame.current?.contentWindow?.postMessage(message, url.origin);
-    }, 200);
+    }, paused ? 0 : 200);
     return () => window.clearTimeout(timer);
-  }, [draft, status, url, channel, state, reset, theme, handshake, active]);
+  }, [draft, status, url, channel, state, reset, theme, handshake, active, kind, paused]);
   return (
     <div className="admin-live-editor" data-device={device}>
       <div className="admin-live-tabs">
@@ -179,7 +194,12 @@ export function LivePreview({
                 value={state}
                 onChange={setState}
                 options={
-                  kind === "question"
+                  kind === "home_letter"
+                    ? [
+                        { value: "single", label: "单封展示" },
+                        { value: "queued", label: "多封连弹" },
+                      ]
+                    : kind === "question"
                     ? [
                         { value: "unanswered", label: "未作答" },
                         { value: "incorrect", label: "答错" },
@@ -201,6 +221,12 @@ export function LivePreview({
             )}
             <Button onClick={() => setReset((n) => n + 1)}>重置预览</Button>
           </Space>
+          {kind === "home_letter" && (
+            <Typography.Paragraph type="secondary">
+              预览主题控制大厅底色。选择「跟随应用」时，首页信同步切换，强制主题则保持指定外观。点击只模拟操作。
+              {state === "queued" && "使用当前草稿模拟三封信，确认或关闭后可继续体验下一封。"}
+            </Typography.Paragraph>
+          )}
           {kind === "reward" && (
             <Typography.Paragraph type="secondary">
               按已发放 1
@@ -235,7 +261,7 @@ export function LivePreview({
               <iframe
                 key={channel}
                 ref={frame}
-                title={`${kind === "question" ? "题目" : kind === "narrative" ? "剧情内容" : kind === "session" ? "场次" : kind === "reward" ? "奖品" : "通知"}玩家端预览`}
+                title={`${kind === "home_letter" ? "首页信" : kind === "question" ? "题目" : kind === "narrative" ? "剧情内容" : kind === "session" ? "场次" : kind === "reward" ? "奖品" : "通知"}玩家端预览`}
                 src={url.href}
                 sandbox="allow-scripts allow-same-origin"
                 referrerPolicy="strict-origin-when-cross-origin"

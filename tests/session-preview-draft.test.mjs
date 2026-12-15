@@ -29,7 +29,10 @@ test("session preview resolves references without answer keys, preserves IDs and
           id: "story",
           kind: "letter",
           title: "剧情",
-          payload: { variant: "modern", paragraphs: [], private: "secret" },
+          payload: {
+            variant: "postmark", paragraphs: [], private: "secret",
+            coverMeta: { seal: " 星河邮局 ", stampCenter: "", private: "secret" },
+          },
           status: "published",
         },
       ],
@@ -81,6 +84,9 @@ test("session preview resolves references without answer keys, preserves IDs and
     );
     assert.equal(new Set(result.assignment.clues.map((c) => c.id)).size, 3);
     assert.equal(result.narratives[0].id, "story");
+    assert.equal(result.narratives[0].payload.variant, "postmark");
+    assert.equal(result.narratives[0].payload.hintText, "");
+    assert.deepEqual(result.narratives[0].payload.coverMeta, { seal: "星河邮局" });
     assert.equal(result.issues.length, 2);
     assert.equal(
       /secret|private|acceptedAnswers|rewardRules/.test(JSON.stringify(result)),

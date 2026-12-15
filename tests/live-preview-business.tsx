@@ -7,10 +7,22 @@ import { MemoryRouter } from "react-router";
 import { App } from "antd";
 import { ContentPage } from "../src/game/ContentPages";
 import { OperationPage } from "../src/game/OperationPages";
+import { HomeLettersPage } from "../src/game/HomeLettersPage";
+import { homeLetterDefaults } from "../src/game/home-letter-form";
 import { ColorModeContextProvider } from "../src/contexts/color-mode";
 import { pb } from "../src/pocketbase";
 import "../src/styles/admin.css";
 pb.baseUrl = window.location.origin;
+const params = new URLSearchParams(location.search);
+const homeLetter = {
+  ...homeLetterDefaults,
+  id: "fixture-home-letter", version: "fixture", template: "immersive",
+  title: "今晚，星河有约", badgeText: "冬夜来信", subtitle: "十二月的星图已点亮",
+  content: "沿着星轨收集散落的线索。完成旅程后，记得去收藏里看看你的纪念章。",
+  buttonText: "打开收藏", actionUrl: "/rewards", totalViews: 7, reachedPlayers: 5,
+  heroType: "image", heroUrl: new URL("/tests/home-letter-star.svg", location.origin).href,
+  updated: "2026-12-15T02:00:00Z",
+};
 const question = {
   id: "fixture-question",
   title: "已保存的测试题目",
@@ -129,6 +141,7 @@ window.fetch = async (input, init) => {
         JSON.stringify({ error: { message: "隔离测试禁止业务写入" } }),
         { status: 403 },
       );
+    if (url.endsWith("/admin/home-letters")) return Response.json({ items: [homeLetter] });
     return Response.json(
       url.endsWith("/admin/catalog") ? catalog : { items: [] },
     );
@@ -144,7 +157,9 @@ createRoot(document.getElementById("root")!).render(
     <ColorModeContextProvider>
       <App>
         <div className="admin-shell" style={{ padding: 16 }}>
-          {location.search.includes("session-live") ? (
+          {params.has("home-letter") ? (
+            <HomeLettersPage readOnly={params.has("auditor")} />
+          ) : location.search.includes("session-live") ? (
             <LiveSessionSettingsDrawer
               session={
                 { ...catalog.sessions[0], status: "published" } as AdminSession

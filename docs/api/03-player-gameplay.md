@@ -179,9 +179,10 @@
   "kind": "letter",
   "title": "致星海中的你",
   "payload": {
-    "variant": "aurora",
+    "variant": "postmark",
     "description": "信件说明",
-    "hintText": "点击开启信件",
+    "hintText": "",
+    "coverMeta": { "badge": "云间来信", "seal": "星河邮局", "stampCenter": "NORTH" },
     "paragraphs": [
       { "content": "第一段文字", "align": "left", "delayMs": 0, "audioUrl": "" }
     ],
@@ -194,5 +195,7 @@
 }
 ```
 
-- `kind = "letter"` 时 `payload.variant` 可为 `modern`、`classical`、`magic`、`aurora`、`editorial`、`celestial`。
+- `kind = "letter"` 时 `payload.variant` 可为 `modern`、`classical`、`magic`、`aurora`、`editorial`、`celestial`、`celadon`（青瓷松烟）、`nocturne`（暮霭暗香）、`postmark`（远方来邮）。
+- `payload.hintText` 非空时显示指定提示。留空时，前三种样式默认显示「点击开启信件」，其余六种按各自样式显示启封提示。
+- `payload.coverMeta` 可缺省，缺少或留空的项使用样式默认文案。青瓷松烟与远方来邮共用 `badge`、`seal`、`footer`；青瓷方印只显示 `seal` 的首个 Unicode 码点，留空依次取标题首字、「笺」。远方来邮还可读取 `lead`、`route`、`stampCenter`、`stampBottom`，邮戳上行显示完整的 `seal`。
 - `kind = "bless"` 时 `payload` 包含 `phrases`、`closingLines`（每项含 `text`、`durationMs`、`audioUrl`）与 `mainAudioUrl`。

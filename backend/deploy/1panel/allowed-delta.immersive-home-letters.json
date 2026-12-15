@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "verifier": "immersive-home-letters-v2",
+  "newMigrationFiles": [
+    "1797292800_immersive_home_letters.js",
+    "1797292900_player_auth_token_30d.js"
+  ],
+  "newCollections": [],
+  "newSchemaObjects": [],
+  "emptyTables": [],
+  "homeLetterEvolution": {
+    "collection": "game_home_letters",
+    "templateBefore": "^(welcome|invitation|announcement)$",
+    "templateAfter": "^(welcome|invitation|announcement|immersive)$",
+    "append": {
+      "name": "hideTitle",
+      "type": "bool",
+      "required": false,
+      "default": false
+    }
+  },
+  "playerAuthEvolution": {
+    "collection": "game_players",
+    "authTokenDurationBefore": 86400,
+    "authTokenDurationAfter": 2592000,
+    "adminCollection": "game_admins",
+    "adminAuthTokenDuration": 86400
+  }
+}

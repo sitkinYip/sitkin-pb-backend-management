@@ -51,6 +51,12 @@
 
 verifier `additive-empty-collections-v1` 仍只支持没有新迁移，或只新增发布时为空且规则保持私有的新集合及其 schema object。
 
+本轮首页信和玩家登录有效期共用 `immersive-home-letters-v2` 及 `backend/deploy/1panel/allowed-delta.immersive-home-letters.json`。计划必须为 `mode=required`，源项目迁移以 `1797206400_archive_dates.js` 结尾，按顺序且仅追加 `1797292800_immersive_home_letters.js`、`1797292900_player_auth_token_30d.js`。不得拆发、沿用旧版单迁移声明或执行降级迁移。
+
+- 首页信仅扩展 `game_home_letters.template` 正则并在末尾追加可选布尔字段 `hideTitle`，SQLite 列定义固定为 `"hideTitle" BOOLEAN DEFAULT FALSE NOT NULL`。首页信和回执集合保持私有，旧列的行摘要和回执不变。演练、迁移及切换后核验均要求没有 `immersive` 记录且全部 `hideTitle` 为假，验收完成前不要创建沉浸草稿。
+- `game_players` 仅把 `_collections.options` 内 `authToken.duration` 从 `86400` 调整为 `2592000`，集合 `updated` 须合法且严格递增。`game_admins` 保持 `86400`，集合整行不变。账号行、密钥、规则、字段、索引及历史账本不得改变。新签发的玩家令牌随服务恢复即使用 30 天有效期，既有令牌不会延期；仅回退镜像不会撤销此配置。
+- 两次迁移分别和迁移前基线比对，随后核对演练与正式结果，允许两次保存集合的时间不同。`sqlite_stat1` 仅可为真实索引补充统计，仅 `_collections`、`game_home_letters` 和 `game_players` 的真实索引可刷新已有统计，不得删除统计或修改其他已有统计。切换后集合定义和账本必须与正式迁移结果完全一致，正常业务写入单独计入差异。
+
 2026-11-19 增加专属 verifier `personal-journey-context-v1`，仅接受 `1795075320_push_personal_journey_notices.js`。它只允许 `game_push_notice_contexts.session.required` 从 true 改 false、末尾新增指定的 required 单选 `kind`（值及顺序为 `session`、`account`），并把全部历史行的 `kind` 回填为 `session`；集合生成的 `updated` 时间允许正常前进，其余字段、规则、索引及集合元数据不变。SQLite CREATE TABLE 必须是原语句精确追加该列；原三列的类型、顺序和所有行的全字段投影摘要必须不变。其他业务表、系统表、schema object、集合及历史迁移账本仍沿用严格不变校验，不是通用字段更新或数据回填豁免。对应 `allowed-delta.personal-journey.json` 的三个新增对象数组为空，`contextEvolution` 必须等于固定常量。恢复演练与正式迁移仍分别验证；switch 后新建的 account 来信属于正常业务行变化，不再用停服行摘要锁住在线库。
 
 2026-12-07 增加专属 verifier `minigame-questions-v1`，仅接受 `1796380000_minigame_questions.js`。它仅允许新增 `game_question_minigames`、`game_minigame_attempts` 两个私有空集合及其 7 个固定 SQLite schema object，同时将 `game_questions.kind` 枚举从 `["text", "choice"]` 追加为 `["text", "choice", "minigame"]` 并在 `game_answer_submissions` 末尾追加可选 JSON 字段 `meta`（`maxSize: 32768`, `required: false`，SQLite 精确追加 `"meta" JSON DEFAULT NULL`）。两张既有集合的其余字段、规则、索引与全部既有业务行保持不变，`sqlite_stat1` 仅允许 `_collections`、`game_questions`、`game_answer_submissions` 既有索引统计随 `app.save` 刷新（禁止删除统计行或修改其他表统计），且迁移后及激活前两张新表均为 0 行、`game_questions` 中无 `kind='minigame'` 记录。

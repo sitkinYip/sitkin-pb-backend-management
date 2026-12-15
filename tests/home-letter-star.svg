@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none">
+  <defs>
+    <radialGradient id="sky">
+      <stop stop-color="#e6f6ff"/>
+      <stop offset=".45" stop-color="#82baff" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#679aff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ray" x1="0" x2=".8" y2="1">
+      <stop stop-color="#4997ff"/><stop offset=".46" stop-color="#f1fbff"/><stop offset="1" stop-color="#4484ee"/>
+    </linearGradient>
+    <path id="star" d="M0-98C8-18 13-10 72 0 13 10 8 18 0 98-8 18-13 10-72 0-13-10-8-18 0-98Z" fill="url(#ray)"/>
+  </defs>
+  <g transform="translate(200 150)">
+    <circle r="150" fill="url(#sky)"/>
+    <g stroke="#80afff">
+      <circle r="117" stroke-dasharray="2 7"/>
+      <circle r="101" stroke-opacity=".55"/>
+      <ellipse rx="170" ry="43" transform="rotate(-21)" stroke-width="2"/>
+      <ellipse rx="145" ry="55" transform="rotate(-28)" stroke-opacity=".55"/>
+    </g>
+    <use href="#star"/>
+    <use href="#star" transform="translate(102 -70) scale(.21)"/>
+    <use href="#star" transform="translate(-89 75) scale(.15)"/>
+    <use href="#star" transform="translate(-74 -65) scale(.1)"/>
+  </g>
+</svg>

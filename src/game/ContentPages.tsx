@@ -34,6 +34,7 @@ import {
   questionJudgeLabel,
   questionKindLabels,
 } from "./display-labels";
+import { cleanLetterCoverMeta, letterCoverGroups, letterCoverLimits } from "./letter-cover";
 import { buildQuestionSavePayload, cleanAcceptedAnswers, minigameToFormFields } from "./minigame-form";
 import { minigameLibraryPath } from "./minigame-library";
 import { LiveSessionSettingsDrawer } from "./LiveSessionSettingsDrawer";
@@ -1670,6 +1671,9 @@ function NarrativeEditor({ catalog, refresh }: EditorProps) {
   const readOnly = Boolean(id && selected?.status !== "draft");
   const { run, busy } = useAdminCommand(refresh);
   const kind = Form.useWatch("kind", form);
+  const variant: unknown = Form.useWatch(["payload", "variant"], form);
+  const coverGroup = variant === "celadon" || variant === "postmark"
+    ? letterCoverGroups[variant] : null;
   const edit = (row?: AdminNarrative) => {
     setId(row?.id || "");
     form.resetFields();
@@ -1679,7 +1683,7 @@ function NarrativeEditor({ catalog, refresh }: EditorProps) {
         payload: {
           variant: "modern",
           typingSpeedMs: 60,
-          hintText: "点击开启信件",
+          hintText: "",
           paragraphs: [],
           phrases: [],
           closingLines: [],
@@ -1893,10 +1897,15 @@ function NarrativeEditor({ catalog, refresh }: EditorProps) {
           layout="vertical"
           onFinish={async (values) => {
             if (readOnly) return;
+            const payload = { ...values.payload };
+            if (values.kind === "letter")
+              payload.coverMeta = cleanLetterCoverMeta(
+                form.getFieldValue(["payload", "coverMeta"]),
+              );
             if (
               await run(
                 id ? `/admin/narratives/${id}` : "/admin/narratives",
-                values,
+                { ...values, payload },
                 id ? "PATCH" : "POST",
               )
             )
@@ -1926,7 +1935,7 @@ function NarrativeEditor({ catalog, refresh }: EditorProps) {
                 <Input />
               </Field>
               <Field name={["payload", "hintText"]} label="开启提示">
-                <Input />
+                <Input placeholder="留空则按信件样式自动显示默认启封文案" />
               </Field>
               <Field
                 name={["payload", "typingSpeedMs"]}
@@ -1946,10 +1955,26 @@ function NarrativeEditor({ catalog, refresh }: EditorProps) {
               <Field
                 name={["payload", "coverImageUrl"]}
                 label="封面卡片图"
-                extra="用于晨雾画报封套卡片。留空时优先使用首张信纸背景图，其次使用页面背景。"
+                extra="晨雾画报、青瓷松烟、暮霭暗香和远方来邮会在封面显示这张图。留空时优先使用首张信纸背景图，其次使用页面背景。"
               >
                 <AlistMediaInput type="img" />
               </Field>
+              {coverGroup && (
+                <>
+                  <Typography.Title level={5}>{coverGroup.title}</Typography.Title>
+                  <div className="admin-field-grid">
+                    {coverGroup.fields.map(([name, label, placeholder]) => (
+                      <Field
+                        key={name}
+                        name={["payload", "coverMeta", name]}
+                        label={label}
+                      >
+                        <Input placeholder={placeholder} maxLength={letterCoverLimits[name]} />
+                      </Field>
+                    ))}
+                  </div>
+                </>
+              )}
             </>
           )}
           {(kind === "letter"

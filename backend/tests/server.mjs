@@ -225,6 +225,7 @@ export async function createTestServer({
   };
   const upgradeMigrations = async ({
     restoreCopy = false,
+    verifyRehearsal,
     targetMigrationNames,
   } = {}) => {
     await stopProcess();
@@ -243,7 +244,15 @@ export async function createTestServer({
     }
     migrationNames = targetMigrationNames;
     await copyMigrations();
+    const rehearsal = path.join(directory, "rehearsal_pb_data");
+    if (verifyRehearsal) {
+      await cp(dataDir, rehearsal, { recursive: true, errorOnExist: true, force: false });
+      const target = containerImage ? "/test-data/rehearsal_pb_data" : rehearsal;
+      const rehearsalArgs = runtimeArgs.map((arg) => arg.startsWith("--dir=") ? `--dir=${target}` : arg);
+      invoke(["migrate", "up", ...rehearsalArgs]);
+    }
     invoke(["migrate", "up", ...runtimeArgs]);
+    if (verifyRehearsal) await verifyRehearsal(rehearsal, dataDir);
     startProcess();
     await waitReady();
   };

@@ -152,7 +152,23 @@
 | `requestId` | `string` | 是 | 幂等标识 |
 | `kind` | `"letter" \| "bless"` | 是 | 信件或祝福 |
 | `title` | `string` | 是 | 标题（1～200 字符） |
-| `payload` | `object` | 是 | `letter` 须含 `variant`（`modern`/`classical`/`magic`/`aurora`/`editorial`/`celestial`）、非空 `paragraphs`（每段含 `content`、`align`、`delayMs`、`audioUrl`）及可选 `description`、`hintText`、`backgroundImages`、`pageBackgroundUrl`、`coverImageUrl`、`mainAudioUrl`、`typingSpeedMs`；`bless` 须含非空 `phrases` 及可选 `closingLines`、`mainAudioUrl` |
+| `payload` | `object` | 是 | `letter` 须含 `variant`（`modern`/`classical`/`magic`/`aurora`/`editorial`/`celestial`/`celadon`/`nocturne`/`postmark`）、非空 `paragraphs`（每段含 `content`、`align`、`delayMs`、`audioUrl`）及可选 `description`、`hintText`、`backgroundImages`、`pageBackgroundUrl`、`coverImageUrl`、`coverMeta`、`mainAudioUrl`、`typingSpeedMs`；`bless` 须含非空 `phrases` 及可选 `closingLines`、`mainAudioUrl` |
+
+信件的 `payload.hintText` 为可选字符串，最长 200 字符。省略、传 `null` 或留空（含纯空白）时，`modern`、`classical`、`magic` 保存为「点击开启信件」，其余六种样式保存为 `""`，由玩家端按样式显示默认提示。后六种样式的非空提示按原文保存。
+
+`payload.coverMeta` 为可选对象，只接受下列七个键。各项均为可选字符串，去掉首尾空白后只保存非空项。省略对象、传 `null` 或全部留空时，保存结果不含 `coverMeta`。下表中的默认文案由玩家端显示，不写入草稿。
+
+| 键 | 字符上限 | 青瓷松烟 | 远方来邮 |
+| --- | --- | --- | --- |
+| `badge` | 16 | 右侧竖排题签，默认「星海素笺」 | 左上邮简标签，默认「航空邮简」 |
+| `seal` | 12 | 方印只显示首个 Unicode 码点，留空取标题首字，再回退到「笺」 | 邮戳上行，默认「星海邮驿」 |
+| `footer` | 24 | 右下角小签，默认「青瓷松烟」 | 左下底栏落款，默认「星海实寄」 |
+| `lead` | 40 | 不展示 | 邮简上方引语，默认「一封跨越山海的来信」 |
+| `route` | 32 | 不展示 | 左上寄件署名，默认「星海驿站 · 亲启」 |
+| `stampCenter` | 16 | 不展示 | 邮戳中行，默认 `STARWARD` |
+| `stampBottom` | 12 | 不展示 | 邮戳下行，默认「实寄信笺」 |
+
+**错误**：装帧对象格式不正确、文案超长或含未知键时返回 `400 INVALID_INPUT`。未知键即使值为空也会返回「封面装帧文案包含不支持的字段」。
 
 **响应**：`{ "id": "<narrativeId>" }`。
 
@@ -160,6 +176,7 @@
 
 - **兼容方法**：同时接受 `POST` 与 `PATCH`。
 - **幂等**：`requestId`（命令键 `save-narrative:{id}`）。传 `clone: true` 复制为 `revision + 1` 新草稿；原地修改仅限 `draft` 状态。返回 `{ "id" }`。
+- 更新草稿时按创建规则校验并替换整份 `payload`。切换样式时需一并提交希望保留的装帧文案；青瓷松烟与远方来邮共用 `badge`、`seal`、`footer`，服务端不截断方印印文。
 
 ### POST `/api/questions/v1/admin/narratives/{id}/publish` — 发布叙事
 

@@ -1,33 +1,41 @@
-# 归档日期展示增量升级操作单
+# 沉浸式首页信与玩家登录有效期增量升级操作单
 
 <!-- release-status: completed -->
-<!-- release-id: archive-dates-20261214 -->
-<!-- source-image: questions-pocketbase:0.40.1-home-letters-20261209-amd64 -->
-<!-- target-image: questions-pocketbase:0.40.1-archive-dates-20261214-amd64 -->
+<!-- release-id: immersive-home-letters-20261215 -->
+<!-- source-image: questions-pocketbase:0.40.1-archive-dates-20261214-amd64 -->
+<!-- target-image: questions-pocketbase:0.40.1-immersive-home-letters-20261215-amd64 -->
 
-**本次升级已完成，不可复用。** 2026-12-14 17:40:13 +08:00 进入 `recorded` revision 15。下文为本次受审核的操作单，原始待执行版本与允许差异已冻结在发布包中。详见[正式发布记录](../../../docs/archive-dates-deployment-20261214.md)。
+**本次升级已完成，不可复用。** 2026-12-15 16:30:53 +08:00 进入 `recorded` revision 15。原始待执行操作单已冻结在升级包，详见[生产发布记录](../../../docs/immersive-home-letters-deployment-20261215.md)。本次仅升级 `questions-game-v1`，用户自行推送代码。未创建正式内容、操作玩家账户、代为投放或测试真实推送。
 
-## 范围及只读盘点
+## 盘点与目标
 
-仅升级 `questions-game-v1` 的 PocketBase 0.40.1 Linux AMD64 镜像，保留现有数据卷、回环端口、自动迁移禁用设置、Push 配置及专用只读挂载。不代玩家完成场次、发放奖品或配置日期。
+- 已用已提交版本 `827c453` 的只读执行器核对主机身份、容器和账本。保持 PocketBase 0.40.1、Linux AMD64、现有数据目录、回环端口、禁用自动迁移、正式推送配置与专用只读密钥挂载。
+- 源镜像配置摘要 `sha256:2174ff690a3b0ca827e86bcb8fb8646e78c403ff20a38fb713630af430e97541`。源 Compose 和原发布材料记录的 Compose SHA256 均为 `8d39d6348d93944b9463685127a696eef0e61c92700ead7863ae41d78f1897af`。
+- 源根 release.json SHA256 为 `8d4f77076a107b92334ee64243e751099935f6112da115c9e2b6035fcb72a6f2`。25 条迁移账本含 17 条项目迁移，摘要为 `50b076818c973b41105404203171939286b3ddb68bbaa8e8a73413799d622ba5`，末项为 `1797206400_archive_dates.js`。
+- 本次发布取自未提交的工作区。目标镜像配置摘要、源码逐文件摘要与操作单以本次不可变发布包为准。
 
-- 源镜像 ID 为 `sha256:06b85f79a0a36156bc2d4619baaed84278eb26c67398dd079d033be7d6b44a80`。
-- 源 Compose SHA256 为 `4c4a52bd9f61d923a48326307d6ecf62bd967c43d545c9c3631f931e83513df3`。源根发布描述 SHA256 为 `1bedaead79259b724638cd8c00bb0d6f12a820960b2b29dcaf85b932df9d3481`。
-- 现有 24 条迁移账本含 16 条业务迁移，摘要为 `ff13a4296a59838685c5035d001c2dcddcb6a24e89bc2a24b42078676b7d7a8e`。
+## 允许差异
 
-## 允许差异与兼容性
+按 `immersive-home-letters-v2` 和同批 `allowed-delta.json` 顺序执行下列两项。预期共 27 条迁移、52 个集合、57 张表。
 
-`additive-empty-collections-v1` 只允许新增 `1797206400_archive_dates.js`。按 `allowed-delta.json` 增加 1 个私有空集合 `game_archive_dates`，5 个 SQLite 对象为同名表、主键自动索引以及 session、assignment、playerReward 三个部分唯一索引。既有表、业务行和历史账本保持不变。预期 25 条迁移、52 个集合、57 张表。定稿前新表保持 0 行。
+1. `1797292800_immersive_home_letters.js` 仅为首页信模板增加 `immersive`，并末尾追加可选布尔列 `hideTitle`，默认假。首页信、回执仍私有，旧列与回执内容不变。到定稿时要求零沉浸记录、零隐藏标题记录。
+2. `1797292900_player_auth_token_30d.js` 仅将玩家集合 authToken.duration 从 86400 秒调整到 2592000 秒，管理员集合仍为 86400 秒。新签发的玩家令牌随服务恢复即适用 30 天。存量令牌保留原过期时间。账号、密钥、规则、历史迁移及其他业务数据不得改写。
 
-后端先行。旧运营台省略新字段时保留既有设置。新运营台随本次后端上线后再发布，避免旧服务忽略新配置。玩家端在无配置时沿用实际时间，新客户端可读取旧响应，旧客户端忽略可选展示字段并继续显示真实时间。覆盖规则只影响来信归档、场次线索和已领奖品的日期，不改真实时间、分页、访问权限和结算。Web 与鸿蒙独立交付。
+集合保存时间、索引统计变化按[本次专用校验规则](../../../docs/pocketbase-release-program.md)逐项验证。禁止拆发或用通用校验代替。
 
-## 操作与核验
+## 兼容与投放
 
-1. 使用受控 SSH 连接执行 `inventory`，复核服务器身份、运行镜像与账本。冻结经审核的升级包，核对内外清单及 `preflight`。
-2. 在 `stage` 复核候选 Compose、镜像内容及隔离启动。确认状态为 `prepared`。
-3. 仅停目标服务，完整备份数据、Compose、根发布材料。独立恢复逐文件验真，在副本迁移并两次启动。核对 `backup-verified`。
-4. 只在正式库执行一次允许的迁移，核对 `production-migrated` 及副本与正式库的迁移差异。
-5. 仅切换镜像。核对同一容器、零重启、连续 3 次健康探测、HTTPS 健康 200 和 17 项匿名边界 401，确认 `verified`。
-6. 执行定稿并单独运行 `status`，确认 `recorded`、根材料一致且无阻塞、活动标记或未决操作。记录时间与摘要，再交付前端。
+- 旧玩家端不声明模板能力时仅返回原三种首页信。新端对旧数据按原模板处理，缺少 hideTitle 视为假。新端访问旧服务只能收到旧模板。
+- 旧管理端继续操作原模板。新管理端在新后端部署后再发布，避免旧后端拒绝新模板或丢失封面文案。保留原有内容和回执，不提前编辑新模板。
+- 新管理端、旧玩家端共存时，仅声明 `X-Home-Letter-Templates` 对应能力的玩家端收到沉浸首页信。星海信笺新增的 `celadon`、`nocturne`、`postmark` 和封面装帧文案须待目标客户端支持后再投放。玩家端、管理端和功能激活分别交付。
 
-如遇闭锁或结果未知，暂停推进并只读核查状态。禁止盲重试、执行迁移回退或删除账本。恢复流量后不得以旧备份覆盖现库。必要时另行评估仅回退镜像并保留加性结构，遵循[发布安全规范](../../../docs/backend-release-safety.md)。
+## 逐阶段执行
+
+1. 校验最终 AMD64 镜像、代码、恢复演练测试和内外两层校验清单。使用专用连接执行只读 preflight，逐项复核冻结配置与线上身份。
+2. 单独确认 stage，核对上传、隔离启动与候选 Compose，确认 prepared。
+3. 在本次维护窗口只停目标容器。验证完整备份和独立恢复副本，先在副本执行双迁移并两次重启。确认 backup-verified 后保持停写。
+4. 经独立确认，在正式库只执行一次双迁移。核对演练和正式结果，确认 production-migrated。
+5. 只切换目标镜像，检查同一容器零重启、连续三条健康探针、HTTPS 200、17 项匿名接口 401、账本与集合、未激活状态。确认 verified。
+6. 独立确认 finalize，复核根材料、recorded、无活动标记及未决任务，再同步生产文档并关闭专用连接。
+
+任一结果未知时只读查询 status。闭锁时保留现场，禁止重试迁移、降级或覆盖现库。恢复流量后优先前向修复。若评估只回退镜像，保留新结构和账本，玩家 30 天有效期配置仍会生效。

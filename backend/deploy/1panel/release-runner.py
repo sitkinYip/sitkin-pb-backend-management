@@ -57,6 +57,25 @@ CONTEXT_TABLE = "game_push_notice_contexts"
 CONTEXT_EVOLUTION = {"collection": CONTEXT_TABLE, "sessionRequired": False,
                      "kindValues": ["session", "account"], "legacyKind": "session"}
 MINIGAME_VERIFIER = "minigame-questions-v1"
+HOME_LETTER_VERIFIER = "immersive-home-letters-v2"
+HOME_LETTER_BASELINE = "1797206400_archive_dates.js"
+HOME_LETTER_MIGRATION = "1797292800_immersive_home_letters.js"
+HOME_LETTER_MIGRATIONS = [HOME_LETTER_MIGRATION, "1797292900_player_auth_token_30d.js"]
+PLAYER_AUTH_EVOLUTION = {
+    "collection": "game_players",
+    "authTokenDurationBefore": 86400,
+    "authTokenDurationAfter": 2592000,
+    "adminCollection": "game_admins",
+    "adminAuthTokenDuration": 86400,
+}
+HOME_LETTER_TABLE = "game_home_letters"
+HOME_LETTER_STAT_TABLES = ("_collections", HOME_LETTER_TABLE, "game_players")
+HOME_LETTER_EVOLUTION = {
+    "collection": HOME_LETTER_TABLE,
+    "templateBefore": "^(welcome|invitation|announcement)$",
+    "templateAfter": "^(welcome|invitation|announcement|immersive)$",
+    "append": {"name": "hideTitle", "type": "bool", "required": False, "default": False},
+}
 MINIGAME_MIGRATION = "1796380000_minigame_questions.js"
 MINIGAME_QUESTIONS_TABLE = "game_questions"
 MINIGAME_SUBMISSIONS_TABLE = "game_answer_submissions"
@@ -529,7 +548,11 @@ def _validate_input_plan(plan, expected_status="pending"):
     _require_exact_keys(migration, ("mode", "newFiles", "verifier"), "plan.migration")
     _require(migration["mode"] in ("required", "none"), "invalid_schema", "Migration mode is invalid.")
     new_files = _require_string_list(migration["newFiles"], "plan.migration.newFiles", _migration_name)
-    _require(migration["verifier"] in (DELTA_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER), "invalid_schema", "Migration verifier is unsupported.")
+    _require(migration["verifier"] in (DELTA_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER), "invalid_schema", "Migration verifier is unsupported.")
+    if migration["verifier"] == HOME_LETTER_VERIFIER or set(new_files).intersection(HOME_LETTER_MIGRATIONS):
+        _require(migration["verifier"] == HOME_LETTER_VERIFIER and migration["mode"] == "required"
+                 and source["requiredMigrationFiles"][-1:] == [HOME_LETTER_BASELINE] and new_files == HOME_LETTER_MIGRATIONS,
+                 "invalid_schema", "须从归档日期基线按顺序同时执行首页信和玩家登录有效期两项迁移。")
     if migration["verifier"] == CONTEXT_VERIFIER:
         _require(migration["mode"] == "required" and new_files == [CONTEXT_MIGRATION], "invalid_schema", "Context evolution supports only its reviewed migration.")
     if migration["verifier"] == MINIGAME_VERIFIER:
@@ -700,6 +723,8 @@ def _validate_delta(delta, plan):
         if delta.get("verifier") == CONTEXT_VERIFIER
         else ("minigameEvolution",)
         if delta.get("verifier") == MINIGAME_VERIFIER
+        else ("homeLetterEvolution", "playerAuthEvolution")
+        if delta.get("verifier") == HOME_LETTER_VERIFIER
         else ()
     )
     _require_exact_keys(
@@ -715,7 +740,9 @@ def _validate_delta(delta, plan):
         "allowed-delta",
     )
     _require(delta["schemaVersion"] == DELTA_SCHEMA, "invalid_schema", "Allowed delta schemaVersion must be 1.")
-    _require(delta["verifier"] in (DELTA_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER) and delta["verifier"] == plan["migration"]["verifier"], "invalid_schema", "Allowed delta verifier is unsupported or mismatched.")
+    _require(delta["verifier"] in (DELTA_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER) and delta["verifier"] == plan["migration"]["verifier"], "invalid_schema", "Allowed delta verifier is unsupported or mismatched.")
+    if delta["verifier"] == HOME_LETTER_VERIFIER:
+        _require(_reviewed_home_letter_delta(delta), "invalid_schema", "首页信或玩家登录有效期的允许差异与审核范围不符。")
     if delta["verifier"] == CONTEXT_VERIFIER:
         _require(_canonical_bytes(delta["contextEvolution"]) == _canonical_bytes(CONTEXT_EVOLUTION)
                  and delta["newMigrationFiles"] == [CONTEXT_MIGRATION]
@@ -729,6 +756,8 @@ def _validate_delta(delta, plan):
                  and _canonical_bytes(delta["emptyTables"]) == _canonical_bytes(MINIGAME_EMPTY_TABLES),
                  "invalid_schema", "Minigame evolution cannot permit any additional schema or migration change.")
     new_files = _require_string_list(delta["newMigrationFiles"], "allowed-delta.newMigrationFiles", _migration_name)
+    _require(delta["verifier"] == HOME_LETTER_VERIFIER or not set(new_files).intersection(HOME_LETTER_MIGRATIONS),
+             "invalid_schema", "首页信和玩家登录有效期迁移必须使用专属校验器。")
     _require(new_files == plan["migration"]["newFiles"], "invalid_schema", "Allowed delta migrations do not match the plan.")
     _require(isinstance(delta["newCollections"], list), "invalid_schema", "allowed-delta.newCollections must be an array.")
     collection_names = []
@@ -1459,6 +1488,19 @@ def _collection_summaries(connection):
             "private": all(row[index] is None for index in rule_indexes),
             "rowDigest": digest.hexdigest(),
         }
+        if name in ("game_players", "game_admins"):
+            collection = dict(zip(columns, row))
+            try:
+                options = _json_loads_strict(collection["options"])
+                duration = options["authToken"].pop("duration")
+            except (KeyError, TypeError, ValueError, AttributeError):
+                raise ReleaseError("sqlite_schema_error", "账号集合缺少有效的登录令牌配置。")
+            _require(type(duration) is int, "sqlite_schema_error", "登录令牌有效期必须为整数秒。")
+            result[name]["authTokenDuration"] = duration
+            if name == "game_players":
+                collection["options"] = options
+                result[name]["updated"] = collection.pop("updated", None)
+                result[name]["normalizedCollectionSha256"] = _sha256_json(collection)
     return result
 
 
@@ -1615,6 +1657,43 @@ def _minigame_evolution_summary(connection, table_names):
         connection.row_factory = None
 
 
+def _home_letter_evolution_summary(connection, table_names):
+    if HOME_LETTER_TABLE not in table_names:
+        return None
+    connection.row_factory = sqlite3.Row
+    try:
+        row = connection.execute("SELECT * FROM _collections WHERE name=?", (HOME_LETTER_TABLE,)).fetchone()
+        _require(row is not None, "sqlite_schema_error", "Home letter collection metadata is missing.")
+        collection = dict(row)
+        fields = _json_loads_strict(collection["fields"])
+        templates = [f for f in fields if f.get("name") == "template"]
+        flags = [f for f in fields if f.get("name") == "hideTitle"]
+        _require(len(templates) == 1 and len(flags) <= 1, "sqlite_schema_error", "Ambiguous home letter fields.")
+        template = templates[0]
+        expected_flag = {"name": "hideTitle", "type": "bool", "id": "bool3305364207", "help": "",
+                         "hidden": False, "presentable": False, "required": False, "system": False}
+        pattern = HOME_LETTER_EVOLUTION["templateAfter" if flags else "templateBefore"]
+        valid = (template.get("type") == "text" and template.get("required") is True
+                 and template.get("pattern") == pattern
+                 and (not flags or (fields[-1] == flags[0] and _canonical_bytes(flags[0]) == _canonical_bytes(expected_flag))))
+        template["pattern"] = HOME_LETTER_EVOLUTION["templateBefore"]
+        collection["fields"] = [f for f in fields if f.get("name") != "hideTitle"]
+        updated = collection.pop("updated")
+        sql = connection.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (HOME_LETTER_TABLE,)).fetchone()[0]
+        suffix = ', "hideTitle" BOOLEAN DEFAULT FALSE NOT NULL)'
+        active = "template='immersive'" + (" OR hideTitle IS NOT 0" if flags else "")
+        return {
+            "hasFlag": bool(flags), "validFields": valid, "updated": updated,
+            "normalizedCollectionSha256": _sha256_json(collection),
+            "legacyRows": _table_digest(connection, HOME_LETTER_TABLE, ("hideTitle",)),
+            "columnInfo": [list(item) for item in connection.execute("PRAGMA table_info(game_home_letters)")],
+            "expectedSqlSha256": _sha256_bytes((sql[:-1] + suffix).encode("utf-8")) if not flags and sql.endswith(")") else None,
+            "activeCount": connection.execute("SELECT COUNT(*) FROM game_home_letters WHERE " + active).fetchone()[0],
+        }
+    finally:
+        connection.row_factory = None
+
+
 def _sqlite_summary(database_path):
     _require(os.path.isfile(database_path) and not os.path.islink(database_path), "database_missing", "The PocketBase database file is missing or unsafe.")
     uri = "file:%s?mode=ro" % urllib.parse.quote(os.path.abspath(database_path), safe="/")
@@ -1664,6 +1743,7 @@ def _sqlite_summary(database_path):
             "sqliteStat1": _sqlite_stat1_summaries(connection, table_names),
             "contextEvolution": _context_evolution_summary(connection, table_names),
             "minigameEvolution": _minigame_evolution_summary(connection, table_names),
+            "homeLetterEvolution": _home_letter_evolution_summary(connection, table_names),
         }
         result["summarySha256"] = _sha256_json(result)
         return result
@@ -3846,7 +3926,7 @@ def _run_serve_cycle(plan, name, data_path, timeout):
     }
 
 
-def _validate_sqlite_stat1_delta(before, after):
+def _validate_sqlite_stat1_delta(before, after, refresh_tables=()):
     def keyed(summary):
         rows = summary.get("sqliteStat1")
         _require(isinstance(rows, list), "delta_mismatch", "SQLite statistics evidence is missing or invalid.")
@@ -3882,18 +3962,18 @@ def _validate_sqlite_stat1_delta(before, after):
         "delta_mismatch",
         "Migration removed an existing SQLite statistics row.",
     )
-    for key, digest in before_rows.items():
-        _require(
-            after_rows[key] == digest,
-            "delta_mismatch",
-            "Migration changed an existing SQLite statistics row.",
-            {"table": key[0], "index": key[1]},
-        )
     known_indexes = {
         (item["table"], item["name"])
         for item in after["schemaObjects"]
         if item["type"] == "index"
     }
+    refreshed = []
+    for key, digest in before_rows.items():
+        if after_rows[key] != digest:
+            _require(key[0] in refresh_tables and key in known_indexes,
+                     "delta_mismatch", "迁移刷新了未经批准的 SQLite 索引统计。",
+                     {"table": key[0], "index": key[1]})
+            refreshed.append({"table": key[0], "index": key[1]})
     added = sorted(
         set(after_rows) - set(before_rows),
         key=lambda item: (item[0], "" if item[1] is None else item[1]),
@@ -3906,6 +3986,7 @@ def _validate_sqlite_stat1_delta(before, after):
             {"table": key[0], "index": key[1]},
         )
     return {
+        "refreshed": refreshed,
         "addedCount": len(added),
         "addedKeysSha256": _sha256_json(
             [{"table": key[0], "index": key[1]} for key in added]
@@ -3913,7 +3994,7 @@ def _validate_sqlite_stat1_delta(before, after):
     }
 
 
-def _validate_additive_delta(before, after, delta, planned_new_files):
+def _validate_additive_delta(before, after, delta, planned_new_files, refresh_tables=()):
     before_objects = {
         (item["type"], item["name"], item["table"]): item
         for item in before["schemaObjects"]
@@ -3935,7 +4016,7 @@ def _validate_additive_delta(before, after, delta, planned_new_files):
     expected_new_tables = sorted(item["name"] for item in delta["newSchemaObjects"] if item["type"] == "table")
     actual_new_tables = sorted(set(after_tables) - set(before_tables))
     _require(actual_new_tables == expected_new_tables, "delta_mismatch", "Migration table additions differ from the allowed delta.")
-    sqlite_stat1_evidence = _validate_sqlite_stat1_delta(before, after)
+    sqlite_stat1_evidence = _validate_sqlite_stat1_delta(before, after, refresh_tables)
     for table in before_tables:
         if table in ("_migrations", "_collections", "sqlite_stat1"):
             continue
@@ -3973,7 +4054,7 @@ def _validate_additive_delta(before, after, delta, planned_new_files):
     for name in actual_collections:
         if collection_rules[name]:
             _require(after_collections[name]["private"] is True, "delta_mismatch", "A new collection required to be private has an access rule.", {"collection": name})
-    return {
+    result = {
         "beforeSummarySha256": before["summarySha256"],
         "afterSummarySha256": after["summarySha256"],
         "addedSchemaObjectCount": len(actual_added_objects),
@@ -3983,6 +4064,83 @@ def _validate_additive_delta(before, after, delta, planned_new_files):
         "addedSqliteStatisticCount": sqlite_stat1_evidence["addedCount"],
         "addedSqliteStatisticKeysSha256": sqlite_stat1_evidence["addedKeysSha256"],
     }
+    if refresh_tables:
+        refreshed = sqlite_stat1_evidence["refreshed"]
+        result.update({"refreshedSqliteStatisticCount": len(refreshed),
+                       "refreshedSqliteStatisticKeysSha256": _sha256_json(refreshed)})
+    return result
+
+
+def _reviewed_home_letter_delta(delta):
+    return _canonical_bytes(delta) == _canonical_bytes({
+        "schemaVersion": 1, "verifier": HOME_LETTER_VERIFIER, "newMigrationFiles": HOME_LETTER_MIGRATIONS,
+        "newCollections": [], "newSchemaObjects": [], "emptyTables": [], "homeLetterEvolution": HOME_LETTER_EVOLUTION,
+        "playerAuthEvolution": PLAYER_AUTH_EVOLUTION,
+    })
+
+
+def _valid_collection_timestamp(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", value):
+        return False
+    try:
+        datetime.datetime.strptime(value, "%Y-%m-%d %H:%M:%S.%fZ")
+        return True
+    except ValueError:
+        return False
+
+
+def _validate_auth_durations(summary, player_duration, code):
+    for name, duration in (("game_players", player_duration), ("game_admins", PLAYER_AUTH_EVOLUTION["adminAuthTokenDuration"])):
+        collection = summary["collections"].get(name, {})
+        _require(name in summary["tables"] and collection.get("type") == "auth"
+                 and collection.get("authTokenDuration") == duration,
+                 code, "账号集合类型或登录有效期不符合预期。", {"collection": name})
+    players = summary["collections"]["game_players"]
+    _require(_valid_collection_timestamp(players.get("updated")) and players.get("normalizedCollectionSha256"),
+             code, "玩家集合的更新时间或配置摘要无效。")
+    return players
+
+
+def _validate_home_letter_delta(before, after, delta, planned_new_files):
+    _require(_reviewed_home_letter_delta(delta) and planned_new_files == HOME_LETTER_MIGRATIONS
+             and [name for name in before["migrationFiles"] if MIGRATION_FILE_RE.match(name)][-1:] == [HOME_LETTER_BASELINE],
+             "delta_mismatch", "归档日期基线或首页信与玩家登录有效期迁移声明不符。")
+    old_players = _validate_auth_durations(before, PLAYER_AUTH_EVOLUTION["authTokenDurationBefore"], "delta_mismatch")
+    new_players = _validate_auth_durations(after, PLAYER_AUTH_EVOLUTION["authTokenDurationAfter"], "delta_mismatch")
+    _require(new_players["updated"] > old_players["updated"]
+             and new_players["normalizedCollectionSha256"] == old_players["normalizedCollectionSha256"],
+             "delta_mismatch", "玩家集合的更新时间未递增，或登录有效期以外的配置发生了变化。")
+    table = HOME_LETTER_TABLE
+    old, new = before.get("homeLetterEvolution"), after.get("homeLetterEvolution")
+    _require(old and new and not old["hasFlag"] and new["hasFlag"] and old["validFields"] and new["validFields"]
+             and old["normalizedCollectionSha256"] == new["normalizedCollectionSha256"]
+             and all(s["collections"].get(name, {}).get("private") is True
+                     for s in (before, after) for name in (table, "game_home_letter_views")),
+             "delta_mismatch", "Home letter collection or access rules changed outside the reviewed fields.")
+    _require(all(_valid_collection_timestamp(item["updated"]) for item in (old, new))
+             and new["updated"] >= old["updated"], "delta_mismatch", "首页信集合的更新时间无效。")
+    _require(old["activeCount"] == new["activeCount"] == 0
+             and before["tables"][table] == old["legacyRows"] == new["legacyRows"],
+             "delta_mismatch", "Home letter rows changed or immersive content is already active.")
+    column = [len(old["columnInfo"]), "hideTitle", "BOOLEAN", 1, "FALSE", 0]
+    normalized = copy.deepcopy(after)
+    objects = [[item for item in s["schemaObjects"] if item["type"] == "table" and item["name"] == table]
+               for s in (before, normalized)]
+    _require(new["columnInfo"] == old["columnInfo"] + [column]
+             and len(objects[0]) == len(objects[1]) == 1 and objects[1][0]["sqlSha256"] == old["expectedSqlSha256"],
+             "delta_mismatch", "Home letter SQL differs from the exact appended boolean column.")
+    objects[1][0]["sqlSha256"] = objects[0][0]["sqlSha256"]
+    for section in ("tables", "collections"):
+        normalized[section][table] = before[section][table]
+    normalized["collections"]["game_players"] = old_players
+    result = _validate_additive_delta(before, normalized, delta, planned_new_files, refresh_tables=HOME_LETTER_STAT_TABLES)
+    result.update({"afterSummarySha256": after["summarySha256"], "homeLetterEvolution": HOME_LETTER_EVOLUTION,
+                   "playerAuthEvolution": PLAYER_AUTH_EVOLUTION,
+                   "preservedPlayerRowCount": before["tables"]["game_players"]["rowCount"],
+                   "preservedAdminRowCount": before["tables"]["game_admins"]["rowCount"],
+                   "preservedLetterRowCount": old["legacyRows"]["rowCount"],
+                   "preservedReceiptRowCount": before["tables"]["game_home_letter_views"]["rowCount"]})
+    return result
 
 
 def _validate_minigame_delta(before, after, delta, planned_new_files):
@@ -4102,6 +4260,8 @@ def _validate_migration_delta(before, after, delta, planned_new_files):
         return _validate_additive_delta(before, after, delta, planned_new_files)
     if delta["verifier"] == MINIGAME_VERIFIER:
         return _validate_minigame_delta(before, after, delta, planned_new_files)
+    if delta["verifier"] == HOME_LETTER_VERIFIER:
+        return _validate_home_letter_delta(before, after, delta, planned_new_files)
     _require(delta["verifier"] == CONTEXT_VERIFIER and _canonical_bytes(delta.get("contextEvolution")) == _canonical_bytes(CONTEXT_EVOLUTION)
              and planned_new_files == [CONTEXT_MIGRATION] and delta["newMigrationFiles"] == planned_new_files
              and delta["newCollections"] == [] and delta["newSchemaObjects"] == [] and delta["emptyTables"] == [],
@@ -4161,9 +4321,19 @@ def _equivalent_rehearsed_outcome(rehearsed, production, delta):
                 {"migrationFile": filename},
             )
     _require(set(rehearsed["tables"]) == set(production["tables"]), "migration_outcome_mismatch", "Production table set differs from rehearsal.")
+    home_release = delta.get("verifier") == HOME_LETTER_VERIFIER
+    if home_release:
+        for summary in (rehearsed, production):
+            _validate_auth_durations(summary, PLAYER_AUTH_EVOLUTION["authTokenDurationAfter"], "migration_outcome_mismatch")
     for table in rehearsed["tables"]:
         if table in ("_migrations", "_collections"):
             _require(rehearsed["tables"][table]["rowCount"] == production["tables"][table]["rowCount"], "migration_outcome_mismatch", "Production system table count differs from rehearsal.", {"table": table})
+        elif home_release and table == "sqlite_stat1":
+            try:
+                stats = _validate_sqlite_stat1_delta(rehearsed, production, HOME_LETTER_STAT_TABLES)
+            except ReleaseError:
+                raise ReleaseError("migration_outcome_mismatch", "正式迁移的 SQLite 索引统计与演练不符。")
+            _require(stats["addedCount"] == 0, "migration_outcome_mismatch", "正式迁移出现演练中没有的索引统计。")
         else:
             _require(rehearsed["tables"][table] == production["tables"][table], "migration_outcome_mismatch", "Production table digest differs from rehearsal.", {"table": table})
     _require(set(rehearsed["collections"]) == set(production["collections"]), "migration_outcome_mismatch", "Production collection set differs from rehearsal.")
@@ -4172,6 +4342,14 @@ def _equivalent_rehearsed_outcome(rehearsed, production, delta):
         if name in new_names:
             for key in ("type", "private"):
                 _require(rehearsed["collections"][name][key] == production["collections"][name][key], "migration_outcome_mismatch", "A new production collection property differs from rehearsal.", {"collection": name, "property": key})
+        elif home_release and name == "game_players":
+            _require(rehearsed["collections"][name]["normalizedCollectionSha256"] == production["collections"][name]["normalizedCollectionSha256"],
+                     "migration_outcome_mismatch", "正式迁移的玩家集合配置与演练不符。")
+        elif home_release and name == HOME_LETTER_TABLE:
+            left, right = rehearsed["homeLetterEvolution"], production["homeLetterEvolution"]
+            _require(all(s["validFields"] and s["hasFlag"] and s["activeCount"] == 0 for s in (left, right))
+                     and left["normalizedCollectionSha256"] == right["normalizedCollectionSha256"],
+                     "migration_outcome_mismatch", "Home letter collection differs from rehearsal.")
         elif delta.get("verifier") == CONTEXT_VERIFIER and name == CONTEXT_TABLE:
             left, right = rehearsed["contextEvolution"], production["contextEvolution"]
             _require(left["validFields"] and right["validFields"] and left["hasKind"] and right["hasKind"]
@@ -4238,6 +4416,11 @@ def _validate_post_switch_structure(baseline, current, delta):
             {"table": table},
         )
         inactive_tables.append(table)
+    if delta.get("verifier") == HOME_LETTER_VERIFIER:
+        _validate_auth_durations(current, PLAYER_AUTH_EVOLUTION["authTokenDurationAfter"], "data_verification_failed")
+        evolution = current.get("homeLetterEvolution")
+        _require(evolution and evolution["hasFlag"] and evolution["validFields"] and evolution["activeCount"] == 0,
+                 "activation_detected", "Immersive home letters must remain dormant before activation.")
     if delta.get("verifier") == MINIGAME_VERIFIER:
         evolution = current.get("minigameEvolution")
         _require(

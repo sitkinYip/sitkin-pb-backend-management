@@ -12,6 +12,9 @@ export const letterVariantLabels = {
   aurora: "星穹琉璃",
   editorial: "晨雾画报",
   celestial: "星轨鎏金",
+  celadon: "青瓷松烟",
+  nocturne: "暮霭暗香",
+  postmark: "远方来邮",
 } satisfies Record<TLetterecord["type"], string>;
 
 export const letterVariantOptions = Object.entries(letterVariantLabels).map(
@@ -26,6 +29,7 @@ export const homeLetterTemplateLabels: Record<HomeLetterTemplate, string> = {
   welcome: "星遇欢迎礼卡",
   invitation: "星轨邀请函",
   announcement: "星闻公告卡",
+  immersive: "极光沉浸玻璃",
 };
 export const homeLetterThemeLabels: Record<HomeLetterThemeMode, string> = {
   auto: "跟随应用",

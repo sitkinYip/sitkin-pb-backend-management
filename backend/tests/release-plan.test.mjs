@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readdirSync } from "node:fs";
+import homeDelta from "../deploy/1panel/allowed-delta.immersive-home-letters.json" with { type: "json" };
 import path from "node:path";
 import {
   canonicalJson,
@@ -392,6 +394,76 @@ test("context release accepts only the frozen single migration and the existing 
     (d) => d.newCollections.push({ name: "unreviewed", requirePrivate: true }),
     (d) => d.emptyTables.push("game_players"),
   ]) { const invalid = structuredClone(contextDelta); mutate(invalid); assert.throws(() => validateAllowedDelta(invalid, plan)); }
+});
+
+test("本地计划与远端校验器只接受从归档日期基线按序执行首页信和玩家有效期双迁移", () => {
+  const plan = planFixture();
+  const migrations = ["1797292800_immersive_home_letters.js", "1797292900_player_auth_token_30d.js"];
+  assert.deepEqual(homeDelta.newMigrationFiles, migrations);
+  assert.equal(homeDelta.verifier, "immersive-home-letters-v2");
+  plan.source.requiredMigrationFiles = readdirSync(new URL("../pb_migrations", import.meta.url))
+    .filter((name) => name.endsWith(".js") && name <= "1797206400_archive_dates.js").sort();
+  plan.migration = { mode: "required", newFiles: homeDelta.newMigrationFiles, verifier: homeDelta.verifier };
+  assert.deepEqual(validateReleasePlan(plan), plan);
+  assert.deepEqual(validateAllowedDelta(homeDelta, plan), homeDelta);
+  const invalidPlans = [
+    (bad) => bad.source.requiredMigrationFiles.pop(),
+    (bad) => (bad.migration.mode = "none"),
+    (bad) => (bad.migration.verifier = "additive-empty-collections-v1"),
+    (bad) => (bad.migration.verifier = "immersive-home-letters-v1"),
+    (bad) => bad.migration.newFiles.shift(),
+    (bad) => bad.migration.newFiles.pop(),
+    (bad) => bad.migration.newFiles.reverse(),
+    (bad) => bad.migration.newFiles.push("1797293000_extra.js"),
+  ].map((mutate) => {
+    const bad = structuredClone(plan);
+    mutate(bad);
+    assert.throws(() => validateReleasePlan(bad));
+    return bad;
+  });
+  const invalid = [
+    (bad) => bad.newMigrationFiles.shift(),
+    (bad) => bad.newMigrationFiles.pop(),
+    (bad) => bad.newMigrationFiles.reverse(),
+    (bad) => bad.newMigrationFiles.push("1797293000_extra.js"),
+    (bad) => bad.newCollections.push({ name: "other", requirePrivate: true }),
+    (bad) => bad.newSchemaObjects.push({ type: "index", name: "other", table: "game_players" }),
+    (bad) => bad.emptyTables.push("game_home_letters"),
+    (bad) => (bad.homeLetterEvolution.templateAfter = ".*"),
+    (bad) => (bad.homeLetterEvolution.append.required = true),
+    (bad) => (bad.homeLetterEvolution.append.default = 0),
+    (bad) => delete bad.playerAuthEvolution,
+    (bad) => (bad.playerAuthEvolution.collection = "game_admins"),
+    (bad) => (bad.playerAuthEvolution.authTokenDurationBefore = 86401),
+    (bad) => (bad.playerAuthEvolution.authTokenDurationAfter = "2592000"),
+    (bad) => (bad.playerAuthEvolution.adminAuthTokenDuration = 2592000),
+    (bad) => (bad.playerAuthEvolution.allowRuleChange = true),
+  ].map((mutate) => {
+    const bad = structuredClone(homeDelta);
+    mutate(bad);
+    assert.throws(() => validateAllowedDelta(bad, plan));
+    return bad;
+  });
+  const check = spawnSync("python3", ["-B", "-c", `
+import json, runpy, sys
+r = runpy.run_path(sys.argv[1])
+plan, delta, invalid_plans, invalid = json.load(sys.stdin)
+r["_validate_input_plan"](plan, expected_status="pending")
+r["_validate_delta"](delta, plan)
+for bad in invalid_plans + invalid:
+    try:
+        if bad in invalid_plans:
+            r["_validate_input_plan"](bad, expected_status="pending")
+        else:
+            r["_validate_delta"](bad, plan)
+    except r["ReleaseError"] as exc:
+        assert exc.code == "invalid_schema"
+    else:
+        raise AssertionError("校验器错误接受了未审核的迁移变更")
+`, path.resolve(import.meta.dirname, "../deploy/1panel/release-runner.py")], {
+    encoding: "utf8", input: JSON.stringify([plan, homeDelta, invalidPlans, invalid]),
+  });
+  assert.equal(check.status, 0, check.stderr);
 });
 
 const minigameDelta = {

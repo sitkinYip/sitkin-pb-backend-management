@@ -1,16 +1,29 @@
 {
   "schemaVersion": 1,
-  "verifier": "additive-empty-collections-v1",
-  "newMigrationFiles": ["1797206400_archive_dates.js"],
-  "newCollections": [
-    { "name": "game_archive_dates", "requirePrivate": true }
+  "verifier": "immersive-home-letters-v2",
+  "newMigrationFiles": [
+    "1797292800_immersive_home_letters.js",
+    "1797292900_player_auth_token_30d.js"
   ],
-  "newSchemaObjects": [
-    { "type": "index", "name": "idx_game_archive_dates_assignment", "table": "game_archive_dates" },
-    { "type": "index", "name": "idx_game_archive_dates_playerReward", "table": "game_archive_dates" },
-    { "type": "index", "name": "idx_game_archive_dates_session", "table": "game_archive_dates" },
-    { "type": "index", "name": "sqlite_autoindex_game_archive_dates_1", "table": "game_archive_dates" },
-    { "type": "table", "name": "game_archive_dates", "table": "game_archive_dates" }
-  ],
-  "emptyTables": ["game_archive_dates"]
+  "newCollections": [],
+  "newSchemaObjects": [],
+  "emptyTables": [],
+  "homeLetterEvolution": {
+    "collection": "game_home_letters",
+    "templateBefore": "^(welcome|invitation|announcement)$",
+    "templateAfter": "^(welcome|invitation|announcement|immersive)$",
+    "append": {
+      "name": "hideTitle",
+      "type": "bool",
+      "required": false,
+      "default": false
+    }
+  },
+  "playerAuthEvolution": {
+    "collection": "game_players",
+    "authTokenDurationBefore": 86400,
+    "authTokenDurationAfter": 2592000,
+    "adminCollection": "game_admins",
+    "adminAuthTokenDuration": 86400
+  }
 }

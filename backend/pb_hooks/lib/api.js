@@ -367,7 +367,7 @@ function handle(e, explicitPath) {
   if (path === "home" && method === "GET") {
     const player = db.actor(e.app, e);
     e.response.header().set("Cache-Control", "private, no-store");
-    const letters = homeLetters.forHome(e.app, player.id);
+    const letters = homeLetters.forHome(e.app, player.id, e.request.header.get("X-Home-Letter-Templates"));
     return {
       assignments: assignments(e.app, player.id),
       rewards: rewards(e.app, player.id),

@@ -1,3 +1,16 @@
+onRecordAuthRequest((event) => {
+  if (event.authMethod === "password") {
+    const { secret, duration } = event.collection.authToken;
+    const key = event.record.tokenKey() + secret;
+    const claims = $security.parseJWT(event.token, key);
+    if (claims.iat === undefined) {
+      claims.iat = claims.exp - duration;
+      event.token = $security.createJWT(claims, key, duration);
+    }
+  }
+  return event.next();
+}, "game_players", "game_admins");
+
 // Push revocation authenticates with its own capability.
 routerAdd(
   "POST",

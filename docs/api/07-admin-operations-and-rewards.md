@@ -247,6 +247,9 @@
 - **幂等**：提供 `requestId` 时启用幂等命令（命令键 `home-letter:POST:create`）。不允许额外字段。
 - **请求体（`AdminHomeLetterInput`）**：`title`（1～80 字符）必填；其余字段均有默认值（`status: "draft"`、`template: "welcome"`、`themeMode: "auto"`、`heroType: "none"`、`audienceType: "all"`、`frequencyType: "once"`、`dismissible: true`、`priority: 0`）。
   - `heroType` 为 `image` / `video` / `lottie` 时 `heroUrl` 必填；仅 `video` / `lottie` 保留 `heroPosterUrl` 与 `heroLoop`。
+  - `template` 可选 `welcome`、`invitation`、`announcement`、`immersive`。可选布尔字段 `hideTitle` 默认 `false`，参与列表回显和版本指纹。非沉浸模板保存时归为 `false`。
+  - 隐藏标题时仍需填写 `title`，并至少设置主视觉、正文、角标或副说明之一。仅填写按钮或跳转地址会返回 `400 INVALID_INPUT`。创建和编辑均执行校验。
+  - 主视觉与静帧仅支持 HTTP(S) 地址，`actionUrl` 还可使用单斜杠开头的站内路径，如 `/rewards`。拒绝协议相对地址、反斜杠及以 `/%2F` 或 `/%5C` 开头的路径。管理端上传与 Web 播放的 Lottie JSON 上限均为 10 MiB。
   - `audienceType = "selected"` 时 `recipientIds` 须为非空且全部存在的玩家 ID 列表。
   - `frequencyType = "max_count"` 时 `maxCount >= 1`、`cooldownHours >= 0`。
   - `startsAt` / `endsAt` 须为严格 ISO 带时区格式，且 `endsAt > startsAt`。

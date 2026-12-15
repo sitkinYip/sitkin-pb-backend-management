@@ -1,4 +1,5 @@
 export const isLottieFilename = (name: string) => /\.json$/i.test(name);
+export const maxLottieBytes = 10 * 1024 * 1024;
 
 export function parseLottieJson(text: string) {
   let data: unknown;
@@ -24,5 +25,7 @@ export function parseLottieJson(text: string) {
 export async function validateLottieFile(file: File) {
   if (!isLottieFilename(file.name))
     throw new Error("请选择 .json 格式的 Lottie 动效文件。");
+  if (file.size > maxLottieBytes)
+    throw new Error("Lottie 动效文件不能超过 10 MiB，请压缩后再上传。");
   parseLottieJson(await file.text());
 }

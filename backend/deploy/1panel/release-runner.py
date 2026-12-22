@@ -1817,6 +1817,24 @@ def _delivery_evolution_summary(connection, tables):
     return result
 
 
+def _invitation_counts(connection, tables):
+    # Only expose aggregate counts. Older snapshots predate the homeLetter column.
+    if "homeLetter" not in tables.get("game_invitations", {}).get("columns", []):
+        return None
+    row = connection.execute("""
+        SELECT COUNT(*), COUNT(CASE WHEN i.status='active' THEN 1 END),
+               COUNT(CASE WHEN i.status='disabled' THEN 1 END),
+               COUNT(CASE WHEN (i.player<>'' AND p.id IS NULL) OR
+                         (i.assignment<>'' AND (a.id IS NULL OR (i.player<>'' AND a.player<>i.player))) OR
+                         (i.homeLetter<>'' AND h.id IS NULL) THEN 1 END)
+        FROM game_invitations i
+        LEFT JOIN game_players p ON p.id=i.player
+        LEFT JOIN game_assignments a ON a.id=i.assignment
+        LEFT JOIN game_home_letters h ON h.id=i.homeLetter
+    """).fetchone()
+    return dict(zip(("total", "active", "disabled", "invalidBindings"), row))
+
+
 def _sqlite_summary(database_path):
     _require(os.path.isfile(database_path) and not os.path.islink(database_path), "database_missing", "The PocketBase database file is missing or unsafe.")
     uri = "file:%s?mode=ro" % urllib.parse.quote(os.path.abspath(database_path), safe="/")
@@ -1868,6 +1886,7 @@ def _sqlite_summary(database_path):
             "minigameEvolution": _minigame_evolution_summary(connection, table_names),
             "homeLetterEvolution": _home_letter_evolution_summary(connection, table_names),
             "deliveryEvolution": _delivery_evolution_summary(connection, tables),
+            "invitationCounts": _invitation_counts(connection, tables),
         }
         result["summarySha256"] = _sha256_json(result)
         return result
@@ -2514,6 +2533,10 @@ def _inventory(request):
             "imageTag": (container.get("Config") or {}).get("Image"),
             "imageId": container.get("Image"),
             "containerRunning": bool((container.get("State") or {}).get("Running")),
+            "containerRestartCount": container.get("RestartCount"),
+            "invitationCounts": database["invitationCounts"],
+            "invitationStatistics": [row["index"] for row in database["sqliteStat1"]
+                                     if row["table"] == "game_invitations"],
             "containerHealth": ((container.get("State") or {}).get("Health") or {}).get("Status"),
             "requiredMigrationFiles": _migration_file_names_from_container(production["containerName"]),
             "freeBytes": {

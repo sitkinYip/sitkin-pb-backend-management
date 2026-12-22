@@ -1,5 +1,7 @@
 # Questions 游戏后端
 
+2026-12-22 14:31:14 +08:00，`invitation-configuration-20261222` 已定稿为 `recorded` revision 15。直达应用和定制邀请网页共用短码，可按字段选来源并编辑原码。保留原有 1 条停用邀请，未发卡、启用邀请或发送通知。 [生产发布记录](../docs/invitation-configuration-deployment-20261222.md)
+
 2026-12-22 12:34:12 +08:00，`nfc-home-letter-delivery-20261222-r2` 已定稿，状态为 `recorded` revision 15。首页信投放与独立音频、邀请关联和通知类型三项迁移已完成。原有信件保持大厅自动展示，未新建投放、绑定邀请或发送真实通知。 [生产发布记录](../docs/nfc-home-letter-delivery-deployment-20261222.md)
 
 2026-12-15 16:30:53 +08:00，`immersive-home-letters-20261215` 已定稿为 `recorded` revision 15。新签发玩家令牌有效期为 30 天，管理员仍为 24 小时。沉浸式首页信和信笺封面扩展已部署，本次未投放新内容。 [生产发布记录](../docs/immersive-home-letters-deployment-20261215.md)
@@ -46,7 +48,7 @@
 
 `1796290000_game_invitations.js` 新增一个初始为空的私有集合。公开 `GET /api/questions/v1/invitations/{code}` 只读且使用 `Cache-Control: no-store`。业务管理员通过 `/api/questions/v1/admin/invitations` 管理邀请函，写操作与审计一起提交。可选关系和文案缺省时沿用原值，PATCH 传 `""` 清空，`null` 无效。管理端选择临时密码时只在本地把它附到制卡 URL。
 
-迁移和 hooks 已通过生产只读验收。正式签发前由 `starward_operations` 验证网页短码解析与应用交接，并取得首条生产写入授权。 [NFC 邀请协议](../docs/nfc-entry-protocol.md#短链邀请函网页-inviteidcode)
+`1797380300_invitation_configuration.js` 已完成正式迁移。写入需携带 `requestId`，更新还需 `expectedVersion`。账号变动后旧卡密码预填失效。定稿时存量邀请仍停用，退役表为空。发放带新参数的卡片前需确认接收端版本。 [NFC 邀请协议](../docs/nfc-entry-protocol.md#短链邀请函网页-inviteidcode)
 
 ### Starward H5 小游戏题目
 
@@ -172,7 +174,7 @@ VITE_POCKET_BASE_HOST=http://127.0.0.1:8090 pnpm exec vite --host 127.0.0.1 --po
 
 ## 正式环境状态
 
-生产使用 `deploy/1panel/compose.production.yaml` 的回环 8090，镜像为 `questions-pocketbase:0.40.1-immersive-home-letters-20261215-amd64`。账本共 27 条，集合 52 个，表 57 张。健康与 17 项匿名认证边界已核验。 [本次发布记录](../docs/immersive-home-letters-deployment-20261215.md)
+生产使用 `deploy/1panel/compose.production.yaml` 的回环 8090，镜像为 `questions-pocketbase:0.40.1-invitation-configuration-20261222-amd64`。账本共 31 条，集合 52 个，表 58 张。健康与 20 项匿名认证边界已核验。 [本次发布记录](../docs/invitation-configuration-deployment-20261222.md)
 
 以下均为首次替换部署的历史和后续演练参考，不代表当前版本或当前待办，勿再次初始化生产库。
 
@@ -180,7 +182,7 @@ VITE_POCKET_BASE_HOST=http://127.0.0.1:8090 pnpm exec vite --host 127.0.0.1 --po
 
 `scripts/release-pocketbase.mjs` 是本地控制器，`deploy/1panel/release-runner.py` 是冻结进发布包并由服务器执行的失败闭锁 worker。控制器只复用用户已打开的 SSH ControlMaster；它不需要本机 Docker，也不会保存密码或自动跨越人工闸门。`inventory` 使用 pending 计划只读盘点；出包后依次使用 `preflight`、`stage`、多次单阶段 `deploy` 和 `status`。完整参数、CI 出包和中断恢复规则见 [人工闸门发布程序](../docs/pocketbase-release-program.md)。
 
-默认 `additive-empty-collections-v1` verifier 只接受无迁移或新增私有空集合。`personal-journey-context-v1` 仅支持固定 context 字段演进和旧义回填。本次发布保留生产 `harmony-push-production-v3` 的旅途与进度分类配置及只读密钥挂载。隔离演练不挂密钥、不启用发送。下次发布须重新盘点并冻结新计划，其他结构或数据修改、破坏性迁移和历史 0.22.12 恢复须先增加受审 verifier 或另写专属操作单。
+默认 `additive-empty-collections-v1` verifier 只接受无迁移或新增私有空集合。`personal-journey-context-v1` 仅支持固定 context 字段演进和旧义回填。`invitation-configuration-v1` 仅支持本次邀请字段、退役码表和触发器。本次发布保留生产 `harmony-push-production-v3` 的旅途与进度分类配置及只读密钥挂载。隔离演练不挂密钥、不启用发送。下次发布须重新盘点并冻结新计划，其他结构或数据修改、破坏性迁移和历史 0.22.12 恢复须先增加受审 verifier 或另写专属操作单。
 
 ## 独立持久实例与 1Panel 发布
 

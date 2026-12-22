@@ -1,11 +1,11 @@
 # 邀请链接二次配置增量升级操作单
 
-<!-- release-status: pending -->
+<!-- release-status: completed -->
 <!-- release-id: invitation-configuration-20261222 -->
 <!-- source-image: questions-pocketbase:0.40.1-nfc-home-letter-delivery-20261222-r2-amd64 -->
 <!-- target-image: questions-pocketbase:0.40.1-invitation-configuration-20261222-amd64 -->
 
-**待执行。** 仅限 `questions-game-v1`。维护窗口待用户确认。各阶段单独批准，不创建、启用、投放或删除真实邀请，不调整玩家账号和通知策略。
+**已完成，不可复用。** 2026-12-22 14:31:14 +08:00，`invitation-configuration-20261222` 已定稿为 `recorded` revision 15。直达应用和定制邀请网页共用短码，可按字段选来源并编辑原码。保留原有 1 条停用邀请，未发卡、启用邀请或发送通知。 原始待执行操作单保存在不可变发布包中。以下为历史执行范围，见[本次发布记录](../../../docs/invitation-configuration-deployment-20261222.md)。
 
 ## 源版本与目标
 

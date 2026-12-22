@@ -1,58 +1,22 @@
 {
   "schemaVersion": 1,
-  "verifier": "home-letter-delivery-v2",
-  "newMigrationFiles": [
-    "1797380000_home_letter_delivery_audio.js",
-    "1797380100_invitation_home_letter.js",
-    "1797380200_push_home_letter_kind.js"
-  ],
+  "verifier": "invitation-configuration-v1",
+  "newMigrationFiles": ["1797380300_invitation_configuration.js"],
   "newCollections": [],
-  "newSchemaObjects": [],
-  "emptyTables": [],
-  "deliveryEvolution": {
-    "game_home_letters": {
-      "append": [
-        "deliveryScope",
-        "triggerMode",
-        "bgmUrl",
-        "bgmLoop",
-        "heroMuted"
-      ],
-      "legacyScope": "lobby",
-      "legacyTrigger": "auto",
-      "legacyMuted": "immersive-video-only"
-    },
-    "game_invitations": {
-      "append": [
-        "homeLetter"
-      ],
-      "target": "game_home_letters",
-      "cascadeDelete": false
-    },
-    "game_push_deliveries": {
-      "append": [
-        "pushTitle",
-        "pushBody"
-      ],
-      "hidden": true,
-      "max": [
-        60,
-        160
-      ],
-      "kindBefore": [
-        "assignment",
-        "inbox"
-      ],
-      "kindAfter": [
-        "assignment",
-        "inbox",
-        "home_letter"
-      ],
-      "staleStatisticsWhenEmpty": [
-        "idx_game_push_deliveries_event",
-        "idx_game_push_deliveries_expiry",
-        "idx_game_push_deliveries_ready"
-      ]
+  "newSchemaObjects": [
+    { "type": "table", "name": "game_retired_invitation_codes", "table": "game_retired_invitation_codes" },
+    { "type": "trigger", "name": "invitation_player_change", "table": "game_players" },
+    { "type": "trigger", "name": "invitation_retire", "table": "game_invitations" },
+    { "type": "trigger", "name": "invitation_unbind", "table": "game_invitations" }
+  ],
+  "emptyTables": ["game_retired_invitation_codes"],
+  "invitationEvolution": {
+    "collection": "game_invitations",
+    "append": ["name", "fixedAccount", "fieldSources", "revision", "loginRevision"],
+    "initialRevision": 1,
+    "sources": {
+      "account": "player", "assignmentId": "assignment", "letterId": "homeLetter",
+      "theme": "theme", "to": "recipient", "title": "title", "note": "note", "meta": "meta", "cta": "cta"
     }
   }
 }

@@ -51,7 +51,12 @@
 
 verifier `additive-empty-collections-v1` 仍只支持没有新迁移，或只新增发布时为空且规则保持私有的新集合及其 schema object。
 
-本轮 NFC 邀请与首页信投放使用 `home-letter-delivery-v2` 及 `backend/deploy/1panel/allowed-delta.home-letter-delivery.json`。源项目迁移末项固定为 `1797292900_player_auth_token_30d.js`。计划必须为 `mode=required`，仅按顺序追加 `1797380000_home_letter_delivery_audio.js`、`1797380100_invitation_home_letter.js`、`1797380200_push_home_letter_kind.js`。本地与服务端均拒绝拆分、调序或换用通用校验器。
+邀请链接二次配置使用 `invitation-configuration-v1` 与 `backend/deploy/1panel/allowed-delta.invitation-configuration.json`。仅在前三项投放迁移完整且顺序一致时接受单独追加 `1797380300_invitation_configuration.js`。控制器和执行器固定核对规范 JSON 摘要。冻结计划还须包含已审核的迁移文件摘要。规则仅对该固定清单生效。
+
+- 在 `game_invitations` 核对五个追加字段的完整定义、SQLite 物理追加、九字段来源和两个初始版本。保留旧列每行的类型化摘要和私有权限。在停写期间只允许集合元数据更新时间前进。盘点仅显示状态计数、无效关联计数和索引统计键。
+- 只新增一张没有 PocketBase 集合的退役码空表和三个固定触发器，逐一验证 SQL 摘要。只允许邀请表和集合表的真实索引刷新已有统计，不允许删除已有统计键。副本与正式迁移核对所有统计键、行、集合和结构。恢复流量后允许正常业务行更新，退役码表仍须为空，定稿前不得提前编辑或启用邀请。
+
+NFC 邀请与首页信投放使用 `home-letter-delivery-v2` 及 `backend/deploy/1panel/allowed-delta.home-letter-delivery.json`。源项目迁移末项固定为 `1797292900_player_auth_token_30d.js`。计划必须为 `mode=required`，仅按顺序追加 `1797380000_home_letter_delivery_audio.js`、`1797380100_invitation_home_letter.js`、`1797380200_push_home_letter_kind.js`。本地与服务端均拒绝拆分、调序或换用通用校验器。
 
 - 对 `game_home_letters`、`game_invitations` 和 `game_push_deliveries` 检查私有规则、字段顺序、限制、关联目标、SQLite 追加列定义和旧列逐行摘要。通知类型仅允许在原两项后追加 `home_letter`，新增文案字段必须隐藏。邀请只允许单选关联至当前首页信集合，禁止级联删除。
 - 仅忽略三个集合合法且未回退的保存时间。只允许这三张表和 `_collections` 的已有索引刷新统计值，仅当投递表迁移前后均为空且索引定义完全一致时，允许 `idx_game_push_deliveries_event`、`idx_game_push_deliveries_expiry`、`idx_game_push_deliveries_ready` 三条过期统计一并消失，记录被清理的统计键。不能删除主键统计。副本与正式迁移统计键必须相同。其他统计遵循原通用校验。所有旧列、规则、索引、玩家配置、回执、历史迁移均保持不变。

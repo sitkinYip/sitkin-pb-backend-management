@@ -182,3 +182,113 @@ test("R2 restored copy preserves codes, relations, status, text and indexes acro
     if (!run) await server.restart();
   }
 });
+
+test("release verifier compares two R2 upgrades, rejects drift and checks activation after restart", { timeout: 180000 }, async (t) => {
+  const files = (await readdir(new URL("../pb_migrations", import.meta.url)))
+    .filter((name) => name.endsWith(".js")).sort();
+  const baseline = files.filter((name) => name <= "1797380200_push_home_letter_kind.js");
+  const targetMigrationNames = [...baseline, "1797380300_invitation_configuration.js"];
+  const server = await createTestServer({ migrationNames: baseline });
+  t.after(() => server.stop());
+  const original = server.dataDirectory();
+  const row = await server.request("/api/collections/game_invitations/records", {
+    method: "POST", token: server.superToken,
+    body: { code: "R2_Only_01", status: "disabled", theme: "letter", note: "冻结内容", recipient: "测试" },
+  });
+  assert.equal(row.status, 200);
+  const db = new DatabaseSync(path.join(original, "data.db"));
+  try {
+    db.exec("ANALYZE");
+  } finally {
+    db.close();
+  }
+  const delta = fileURLToPath(new URL("../deploy/1panel/allowed-delta.invitation-configuration.json", import.meta.url));
+  let target;
+  await server.upgradeMigrations({
+    restoreCopy: true, targetMigrationNames,
+    verifyRehearsal(rehearsal, production) {
+      const result = runVerifier(`
+import sqlite3
+from pathlib import Path
+def snapshot(dirname):
+    return runner._sqlite_summary(str(Path(dirname) / 'data.db'))
+before, trial, upgraded = [snapshot(name) for name in sys.argv[2:5]]
+with open(sys.argv[5]) as f:
+    delta = json.load(f)
+def verify(state):
+    return runner._validate_migration_delta(before, state, delta, delta["newMigrationFiles"])
+assert len(before["migrationRows"]) == 30 and len(upgraded["migrationRows"]) == 31
+assert len([r for r in before["sqliteStat1"] if r["table"] == "game_invitations"]) == 3
+verify(trial)
+result = verify(upgraded)
+runner._equivalent_rehearsed_outcome(trial, upgraded, delta)
+runner._validate_post_switch_structure(trial, trial, delta)
+def drift(sql):
+    path = str(Path(sys.argv[4]) / "mutated.db")
+    db = sqlite3.connect(path)
+    origin = sqlite3.connect(str(Path(sys.argv[4]) / "data.db"))
+    try:
+        origin.backup(db)
+        db.executescript(sql)
+        db.commit()
+    finally:
+        origin.close()
+        db.close()
+    return runner._sqlite_summary(path)
+def reject(check, reason):
+    try:
+        check()
+    except runner.ReleaseError as error:
+        assert error.code == reason, error.code
+    else:
+        raise AssertionError("unexpected verifier success")
+for sql in [
+    "UPDATE game_invitations SET code='Other_01'",
+    "UPDATE game_invitations SET note='other'",
+    "UPDATE game_invitations SET status='active'",
+    "UPDATE game_invitations SET name='name'",
+    "UPDATE game_invitations SET revision=2",
+    "UPDATE game_invitations SET loginRevision=2",
+    "UPDATE game_invitations SET fixedAccount='unknown'",
+    "UPDATE game_invitations SET fieldSources='{}'",
+    "UPDATE game_invitations SET fieldSources=json_set(fieldSources,'$.account','cloud')",
+    "UPDATE game_invitations SET assignment='unknown'",
+    "UPDATE game_invitations SET homeLetter='unknown'",
+    "UPDATE game_admins SET displayName='change'",
+    "DELETE FROM game_invitations",
+    "INSERT INTO game_retired_invitation_codes VALUES('Retired_1')",
+    "DROP INDEX idx_game_invitations_code",
+    "DROP TRIGGER invitation_player_change",
+    "DROP TRIGGER invitation_unbind",
+    "DROP TRIGGER invitation_retire; CREATE TRIGGER invitation_retire AFTER DELETE ON game_invitations BEGIN SELECT 1; END",
+    "ALTER TABLE game_invitations ADD COLUMN other TEXT",
+    "ALTER TABLE game_retired_invitation_codes ADD COLUMN other TEXT",
+    "UPDATE _collections SET listRule='' WHERE name='game_invitations'",
+    "UPDATE _collections SET fields=replace(fields,'text1579384326','text0000000000') WHERE name='game_invitations'",
+    "UPDATE _collections SET updated='2000-01-01 00:00:00.000Z' WHERE name='game_invitations'",
+    "UPDATE _migrations SET applied=1 WHERE file='1797380200_push_home_letter_kind.js'",
+    "DELETE FROM sqlite_stat1 WHERE tbl='game_invitations'",
+    "UPDATE sqlite_stat1 SET stat='999 1' WHERE tbl='game_admins'",
+]:
+    changed = drift(sql)
+    reject(lambda: verify(changed), "delta_mismatch")
+    if "SET code=" in sql:
+        reject(lambda: runner._equivalent_rehearsed_outcome(trial, changed, delta), "migration_outcome_mismatch")
+    if "SET revision=" in sql or "SET status=" in sql or "INSERT INTO game_retired" in sql:
+        reject(lambda: runner._validate_post_switch_structure(upgraded, changed, delta), "activation_detected")
+    if "game_admins SET displayName" in sql:
+        runner._validate_post_switch_structure(upgraded, changed, delta)
+print(json.dumps(result))
+`, [original, rehearsal, production, delta]);
+      assert.equal(result.addedMigrationCount, 1);
+      assert.equal(result.addedCollectionCount, 0);
+      assert.equal(result.addedTableCount, 1);
+      assert.equal(result.addedSchemaObjectCount, 4);
+      assert.deepEqual(result.preservedInvitations, { total: 1, disabled: 1, active: 0, invalidBindings: 0 });
+      target = summary(production);
+    },
+  });
+  assert.deepEqual(summary(server.dataDirectory()), target);
+  await server.restart();
+  assert.deepEqual(summary(server.dataDirectory()), target);
+});

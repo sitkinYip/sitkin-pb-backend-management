@@ -15,6 +15,11 @@ export const MINIGAME_VERIFIER = "minigame-questions-v1";
 export const HOME_LETTER_VERIFIER = "immersive-home-letters-v2";
 export const HOME_LETTER_MIGRATION = "1797292800_immersive_home_letters.js";
 const homeLetterMigrations = [HOME_LETTER_MIGRATION, "1797292900_player_auth_token_30d.js"];
+const INVITATION_VERIFIER = "invitation-configuration-v1";
+const INVITATION_MIGRATION = "1797380300_invitation_configuration.js";
+// Canonical allowed-delta.invitation-configuration.json. This one exact profile
+// adds a non-collection table and triggers on two existing private collections.
+const INVITATION_DELTA_SHA256 = "4260af740787f062feaf11034e4c4100195a40ad5d509ed4e4175fe6b6472ca3";
 const DELIVERY_VERIFIER = "home-letter-delivery-v2";
 const deliveryMigrations = [
   "1797380000_home_letter_delivery_audio.js",
@@ -428,8 +433,14 @@ function validateMigration(value, source, options) {
   // v1 remains readable with its own frozen executor for incident status only.
   const delivery = value.verifier === DELIVERY_VERIFIER ||
     (options.frozenStatus === true && value.verifier === "home-letter-delivery-v1");
-  if (!delivery && ![RELEASE_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER].includes(value.verifier))
+  if (!delivery && ![INVITATION_VERIFIER, RELEASE_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER].includes(value.verifier))
     fail("plan.migration.verifier", "unsupported verifier");
+  if (value.verifier === INVITATION_VERIFIER || value.newFiles.includes(INVITATION_MIGRATION)) {
+    if (value.verifier !== INVITATION_VERIFIER || value.mode !== "required" ||
+        JSON.stringify(source.requiredMigrationFiles.slice(-3)) !== JSON.stringify(deliveryMigrations) ||
+        value.newFiles.length !== 1 || value.newFiles[0] !== INVITATION_MIGRATION)
+      fail("plan.migration", "邀请链接配置仅允许从完整投放基线追加一次已审核迁移");
+  }
   if (delivery || value.newFiles.some((name) => deliveryMigrations.includes(name))) {
     if (!delivery || value.mode !== "required" ||
         source.requiredMigrationFiles.at(-1) !== homeLetterMigrations.at(-1) ||
@@ -541,6 +552,13 @@ export function validateReleasePlan(value, options = {}) {
 }
 
 export function validateAllowedDelta(value, plan) {
+  if (value.verifier === INVITATION_VERIFIER) {
+    if (digestBytes(canonicalJson(value)) !== INVITATION_DELTA_SHA256 ||
+        (plan && (plan.migration.verifier !== INVITATION_VERIFIER || plan.migration.mode !== "required" ||
+          canonicalJson(plan.migration.newFiles) !== canonicalJson([INVITATION_MIGRATION]))))
+      fail("allowedDelta", "邀请链接配置及触发器必须匹配已审核的固定清单");
+    return structuredClone(value);
+  }
   const extraKeys = value.verifier === DELIVERY_VERIFIER
     ? ["deliveryEvolution"]
     : value.verifier === HOME_LETTER_VERIFIER
@@ -586,6 +604,8 @@ export function validateAllowedDelta(value, plan) {
     value.newMigrationFiles,
     "allowedDelta.newMigrationFiles",
   );
+  if (newMigrationFiles.includes(INVITATION_MIGRATION))
+    fail("allowedDelta.verifier", "邀请配置迁移必须使用专属校验器");
   if (value.verifier !== DELIVERY_VERIFIER && newMigrationFiles.some((name) => deliveryMigrations.includes(name)))
     fail("allowedDelta.verifier", "首页信投放迁移必须使用专属校验器");
   if (value.verifier !== HOME_LETTER_VERIFIER && newMigrationFiles.some((name) => homeLetterMigrations.includes(name)))

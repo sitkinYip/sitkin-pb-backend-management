@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "verifier": "invitation-configuration-v1",
+  "newMigrationFiles": ["1797380300_invitation_configuration.js"],
+  "newCollections": [],
+  "newSchemaObjects": [
+    { "type": "table", "name": "game_retired_invitation_codes", "table": "game_retired_invitation_codes" },
+    { "type": "trigger", "name": "invitation_player_change", "table": "game_players" },
+    { "type": "trigger", "name": "invitation_retire", "table": "game_invitations" },
+    { "type": "trigger", "name": "invitation_unbind", "table": "game_invitations" }
+  ],
+  "emptyTables": ["game_retired_invitation_codes"],
+  "invitationEvolution": {
+    "collection": "game_invitations",
+    "append": ["name", "fixedAccount", "fieldSources", "revision", "loginRevision"],
+    "initialRevision": 1,
+    "sources": {
+      "account": "player", "assignmentId": "assignment", "letterId": "homeLetter",
+      "theme": "theme", "to": "recipient", "title": "title", "note": "note", "meta": "meta", "cta": "cta"
+    }
+  }
+}

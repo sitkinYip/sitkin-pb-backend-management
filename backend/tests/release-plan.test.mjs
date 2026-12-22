@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
+import invitationDelta from "../deploy/1panel/allowed-delta.invitation-configuration.json" with { type: "json" };
 import deliveryDelta from "../deploy/1panel/allowed-delta.home-letter-delivery.json" with { type: "json" };
 import homeDelta from "../deploy/1panel/allowed-delta.immersive-home-letters.json" with { type: "json" };
 import path from "node:path";
@@ -497,6 +498,45 @@ test("投放校验器从玩家登录有效期基线逐项核对投放、邀请�
     return bad;
   });
   checkRunnerCases(plan, deliveryDelta, invalidPlans, invalid);
+});
+
+test("邀请升级只允许投放基线、固定五列、退役空表和三个指定触发器", () => {
+  const plan = planFixture();
+  plan.source.requiredMigrationFiles = readdirSync(new URL("../pb_migrations", import.meta.url))
+    .filter((name) => name.endsWith(".js") && name <= "1797380200_push_home_letter_kind.js").sort();
+  plan.migration = { mode: "required", newFiles: invitationDelta.newMigrationFiles, verifier: invitationDelta.verifier };
+  assert.deepEqual(validateReleasePlan(plan), plan);
+  assert.deepEqual(validateAllowedDelta(invitationDelta, plan), invitationDelta);
+  const badPlans = [
+    (bad) => bad.source.requiredMigrationFiles.splice(-2, 1),
+    (bad) => (bad.migration.mode = "none"),
+    (bad) => (bad.migration.verifier = "additive-empty-collections-v1"),
+    (bad) => bad.migration.newFiles.push("1797380400_extra.js"),
+    (bad) => (bad.migration.newFiles = []),
+  ].map((mutate) => {
+    const bad = structuredClone(plan);
+    mutate(bad);
+    assert.throws(() => validateReleasePlan(bad));
+    return bad;
+  });
+  const badDeltas = [
+    (bad) => (bad.verifier = "additive-empty-collections-v1"),
+    (bad) => bad.newMigrationFiles.pop(),
+    (bad) => bad.newSchemaObjects.pop(),
+    (bad) => (bad.newSchemaObjects[1].table = "game_admins"),
+    (bad) => (bad.newSchemaObjects[2].name = "other_trigger"),
+    (bad) => bad.newCollections.push({ name: "game_retired_invitation_codes", requirePrivate: true }),
+    (bad) => bad.emptyTables.pop(),
+    (bad) => bad.invitationEvolution.append.reverse(),
+    (bad) => (bad.invitationEvolution.initialRevision = true),
+    (bad) => (bad.invitationEvolution.sources.account = "createdBy"),
+  ].map((mutate) => {
+    const bad = structuredClone(invitationDelta);
+    mutate(bad);
+    assert.throws(() => validateAllowedDelta(bad, plan));
+    return bad;
+  });
+  checkRunnerCases(plan, invitationDelta, badPlans, badDeltas);
 });
 
 function checkRunnerCases(plan, delta, invalidPlans, invalid) {

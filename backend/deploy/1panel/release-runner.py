@@ -68,6 +68,25 @@ PLAYER_AUTH_EVOLUTION = {
     "adminCollection": "game_admins",
     "adminAuthTokenDuration": 86400,
 }
+INVITATION_VERIFIER = "invitation-configuration-v1"
+INVITATION_MIGRATION = "1797380300_invitation_configuration.js"
+INVITATION_MIGRATION_SHA256 = "1873894f4f075b87b21a20598d2174d5ddf500ccd06d2885a945b88a70e57d02"
+# Only this canonical manifest can declare triggers on existing tables and a non-PB table.
+INVITATION_DELTA_SHA256 = "4260af740787f062feaf11034e4c4100195a40ad5d509ed4e4175fe6b6472ca3"
+INVITATION_TABLE = "game_invitations"
+INVITATION_STAT_TABLES = ("_collections", INVITATION_TABLE)
+INVITATION_FIELDS = ["name", "fixedAccount", "fieldSources", "revision", "loginRevision"]
+INVITATION_SOURCES = {
+    "account": "player", "assignmentId": "assignment", "letterId": "homeLetter",
+    "theme": "theme", "to": "recipient", "title": "title", "note": "note", "meta": "meta", "cta": "cta",
+}
+# Exact sqlite_master.sql hashes from the reviewed migration running on PocketBase 0.40.1.
+INVITATION_SQL = {
+    "game_retired_invitation_codes": "79c2ab891757ef2279b2b601fbf1bcb07b314b867a3cf06546de4139e534e295",
+    "invitation_player_change": "0ffb417b123b5dfd591cfee30b3c0b72f98de6c4ea89f0a16825f769f597dd40",
+    "invitation_retire": "747c0762a8911b45658d54f926e82504a45d450d8e44d2d471c877b7e283bbc7",
+    "invitation_unbind": "f59b451e18658284f774bbcad376b251aee129c3e6bed5703ca9837f8ca23de2",
+}
 DELIVERY_VERIFIER = "home-letter-delivery-v2"
 DELIVERY_MIGRATIONS = [
     "1797380000_home_letter_delivery_audio.js",
@@ -571,7 +590,11 @@ def _validate_input_plan(plan, expected_status="pending"):
     _require_exact_keys(migration, ("mode", "newFiles", "verifier"), "plan.migration")
     _require(migration["mode"] in ("required", "none"), "invalid_schema", "Migration mode is invalid.")
     new_files = _require_string_list(migration["newFiles"], "plan.migration.newFiles", _migration_name)
-    _require(migration["verifier"] in (DELTA_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER, DELIVERY_VERIFIER), "invalid_schema", "Migration verifier is unsupported.")
+    _require(migration["verifier"] in (DELTA_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER, DELIVERY_VERIFIER, INVITATION_VERIFIER), "invalid_schema", "Migration verifier is unsupported.")
+    if migration["verifier"] == INVITATION_VERIFIER or INVITATION_MIGRATION in new_files:
+        _require(migration["verifier"] == INVITATION_VERIFIER and migration["mode"] == "required"
+                 and source["requiredMigrationFiles"][-3:] == DELIVERY_MIGRATIONS
+                 and new_files == [INVITATION_MIGRATION], "invalid_schema", "邀请配置迁移基线或顺序不符。")
     if migration["verifier"] == DELIVERY_VERIFIER or set(new_files).intersection(DELIVERY_MIGRATIONS):
         _require(migration["verifier"] == DELIVERY_VERIFIER and migration["mode"] == "required"
                  and source["requiredMigrationFiles"][-1:] == HOME_LETTER_MIGRATIONS[-1:] and new_files == DELIVERY_MIGRATIONS,
@@ -702,6 +725,10 @@ def _validate_frozen_plan(plan):
     _validate_input_plan(projected, "pending")
     _require(plan["status"] == "ready", "invalid_schema", "Frozen deployment plan status must be ready.")
     _validate_source_manifest(plan["sourceManifest"])
+    if plan["migration"]["verifier"] == INVITATION_VERIFIER:
+        _require([item["sha256"] for item in plan["sourceManifest"]["files"]
+                  if item["path"] == "pb_migrations/" + INVITATION_MIGRATION] == [INVITATION_MIGRATION_SHA256],
+                 "invalid_schema", "邀请迁移文件与审核版本不符。")
     artifact = plan["artifact"]
     _require_exact_keys(
         artifact,
@@ -745,6 +772,11 @@ def _validate_frozen_plan(plan):
 
 
 def _validate_delta(delta, plan):
+    if delta.get("verifier") == INVITATION_VERIFIER:
+        _require(_sha256_json(delta) == INVITATION_DELTA_SHA256 and plan["migration"] == {
+            "mode": "required", "verifier": INVITATION_VERIFIER, "newFiles": [INVITATION_MIGRATION],
+        }, "invalid_schema", "邀请链接配置及触发器必须匹配已审核的固定清单。")
+        return copy.deepcopy(delta)
     extra_keys = (
         ("contextEvolution",)
         if delta.get("verifier") == CONTEXT_VERIFIER
@@ -787,6 +819,7 @@ def _validate_delta(delta, plan):
                  and _canonical_bytes(delta["emptyTables"]) == _canonical_bytes(MINIGAME_EMPTY_TABLES),
                  "invalid_schema", "Minigame evolution cannot permit any additional schema or migration change.")
     new_files = _require_string_list(delta["newMigrationFiles"], "allowed-delta.newMigrationFiles", _migration_name)
+    _require(INVITATION_MIGRATION not in new_files, "invalid_schema", "邀请配置必须使用专属校验器。")
     _require(delta["verifier"] == DELIVERY_VERIFIER or not set(new_files).intersection(DELIVERY_MIGRATIONS),
              "invalid_schema", "首页信投放迁移必须使用专属校验器。")
     _require(delta["verifier"] == HOME_LETTER_VERIFIER or not set(new_files).intersection(HOME_LETTER_MIGRATIONS),
@@ -1817,6 +1850,69 @@ def _delivery_evolution_summary(connection, tables):
     return result
 
 
+def _invitation_append_fields():
+    def field(name, kind, number, **attributes):
+        return dict({"name": name, "type": kind, "id": kind + number, "system": False,
+                     "help": "", "hidden": False, "presentable": False, "required": False}, **attributes)
+
+    return [
+        field("name", "text", "1579384326", autogeneratePattern="", max=64, min=0, pattern="", primaryKey=False),
+        field("fixedAccount", "text", "521124026", autogeneratePattern="", max=32, min=0, pattern="", primaryKey=False),
+        field("fieldSources", "json", "3466016751", maxSize=1024),
+        field("revision", "number", "1835210188", max=None, min=1, onlyInt=True, required=True),
+        field("loginRevision", "number", "4033906842", max=None, min=1, onlyInt=True, required=True),
+    ]
+
+
+def _invitation_evolution_summary(connection, tables):
+    table = tables.get(INVITATION_TABLE)
+    if not table or "homeLetter" not in table["columns"]:
+        return None
+    connection.row_factory = sqlite3.Row
+    try:
+        row = connection.execute("SELECT * FROM _collections WHERE name=?", (INVITATION_TABLE,)).fetchone()
+        if row is None:
+            return None
+        record = dict(row)
+        fields = _json_loads_strict(record["fields"])
+        names = [item["name"] for item in fields]
+        columns = table["columns"]
+        upgraded = any(name in names or name in columns for name in INVITATION_FIELDS)
+        legacy = {"id", "code", "status", "createdBy", "created", "updated"} | set(INVITATION_SOURCES.values())
+        valid = len(names) == len(set(names)) and set(names) == set(columns)
+        if upgraded:
+            valid = (valid and columns[-5:] == INVITATION_FIELDS and names[-5:] == INVITATION_FIELDS
+                     and _canonical_bytes(fields[-5:]) == _canonical_bytes(_invitation_append_fields()))
+            fields = fields[:-5]
+        valid = valid and {item["name"] for item in fields} == legacy
+        record["fields"] = fields
+        updated = record.pop("updated")
+        sql = connection.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (INVITATION_TABLE,)).fetchone()[0]
+        suffix = """, "name" TEXT DEFAULT '' NOT NULL, "fixedAccount" TEXT DEFAULT '' NOT NULL, "fieldSources" JSON DEFAULT NULL, "revision" NUMERIC DEFAULT 0 NOT NULL, "loginRevision" NUMERIC DEFAULT 0 NOT NULL)"""
+        # Parse in Python. The host SQLite need not include the JSON extension.
+        unexpected = None
+        if valid and upgraded:
+            unexpected = 0
+            for invitation in connection.execute("SELECT * FROM game_invitations"):
+                expected = {key: "off" if invitation[column] == "" else "cloud"
+                            for key, column in INVITATION_SOURCES.items()}
+                try:
+                    sources = _json_loads_strict(invitation["fieldSources"])
+                except (ValueError, TypeError):
+                    sources = None
+                if (invitation["name"] != "" or invitation["fixedAccount"] != "" or sources != expected
+                        or invitation["revision"] != 1 or invitation["loginRevision"] != 1):
+                    unexpected += 1
+        return {
+            "hasNew": upgraded, "valid": valid, "updated": updated, "unexpectedRows": unexpected,
+            "normalizedSha256": _sha256_json(record),
+            "legacyRows": _table_digest(connection, INVITATION_TABLE, INVITATION_FIELDS) if upgraded else table,
+            "expectedSqlSha256": _sha256_bytes((sql[:-1] + suffix).encode("utf-8")) if not upgraded and sql.endswith(")") else None,
+        }
+    finally:
+        connection.row_factory = None
+
+
 def _invitation_counts(connection, tables):
     # Only expose aggregate counts. Older snapshots predate the homeLetter column.
     if "homeLetter" not in tables.get("game_invitations", {}).get("columns", []):
@@ -1887,6 +1983,7 @@ def _sqlite_summary(database_path):
             "homeLetterEvolution": _home_letter_evolution_summary(connection, table_names),
             "deliveryEvolution": _delivery_evolution_summary(connection, tables),
             "invitationCounts": _invitation_counts(connection, tables),
+            "invitationEvolution": _invitation_evolution_summary(connection, tables),
         }
         result["summarySha256"] = _sha256_json(result)
         return result
@@ -2456,6 +2553,8 @@ def _current_facts(plan, require_running=True, full_database=True, enforce_sourc
     database_path = os.path.join(production["dataHostPath"], production["databaseRelativePath"])
     database = _sqlite_summary(database_path) if full_database else None
     if database is not None and enforce_source_ledger:
+        if plan["migration"]["verifier"] == INVITATION_VERIFIER:
+            _invitation_state(database, False, "source_drift")
         _require(database["migrationLedgerSha256"] == source["migrationLedgerSha256"], "source_drift", "Migration ledger digest differs from the plan.")
         _require(
             set(source["requiredMigrationFiles"]).issubset(set(database["migrationFiles"])),
@@ -4229,6 +4328,52 @@ def _validate_additive_delta(before, after, delta, planned_new_files, refresh_ta
     return result
 
 
+def _invitation_state(summary, upgraded, code):
+    data = summary.get("invitationEvolution")
+    counts = summary.get("invitationCounts")
+    collection = summary["collections"].get(INVITATION_TABLE, {})
+    _require(data and data["valid"] and data["hasNew"] is upgraded and _valid_collection_timestamp(data["updated"])
+             and collection.get("type") == "base" and collection.get("private") is True
+             and counts and counts["invalidBindings"] == 0 and counts["total"] == counts["active"] + counts["disabled"]
+             and counts["total"] == summary["tables"][INVITATION_TABLE]["rowCount"],
+             code, "邀请集合字段、访问规则、状态或关联不符合审核基线。")
+    indexes = {o["name"] for o in summary["schemaObjects"] if o["type"] == "index" and o["table"] == INVITATION_TABLE}
+    _require(indexes == {"idx_game_invitations_code", "idx_game_invitations_player_updated",
+                         "sqlite_autoindex_game_invitations_1"}, code, "邀请索引集合不匹配。")
+    objects = {o["name"]: o["sqlSha256"] for o in summary["schemaObjects"] if o["name"] in INVITATION_SQL}
+    _require(objects == (INVITATION_SQL if upgraded else {}), code, "退役码表或三个触发器与审核 SQL 不符。")
+    if upgraded:
+        _require(data["unexpectedRows"] == 0, code, "存在非预期的邀请来源、预填或版本。")
+    return data
+
+
+def _validate_invitation_delta(before, after, delta, planned_new_files):
+    source = [name for name in before["migrationFiles"] if MIGRATION_FILE_RE.match(name)]
+    _require(_sha256_json(delta) == INVITATION_DELTA_SHA256 and planned_new_files == [INVITATION_MIGRATION]
+             and source[-3:] == DELIVERY_MIGRATIONS, "delta_mismatch", "邀请配置必须从投放基线单独前向迁移。")
+    old = _invitation_state(before, False, "delta_mismatch")
+    new = _invitation_state(after, True, "delta_mismatch")
+    _require(old["normalizedSha256"] == new["normalizedSha256"] and new["updated"] >= old["updated"],
+             "delta_mismatch", "邀请集合在追加字段和更新时间之外发生变化。")
+    _require(before["tables"][INVITATION_TABLE] == new["legacyRows"] and
+             after["tables"][INVITATION_TABLE]["columns"] == new["legacyRows"]["columns"] + INVITATION_FIELDS and
+             before["invitationCounts"] == after["invitationCounts"],
+             "delta_mismatch", "原短码、邀请关系、文案、状态或旧列摘要已变化。")
+    normalized = copy.deepcopy(after)
+    pairs = [[o for o in state["schemaObjects"] if o["type"] == "table" and o["name"] == INVITATION_TABLE]
+             for state in (before, normalized)]
+    _require(len(pairs[0]) == len(pairs[1]) == 1 and pairs[1][0]["sqlSha256"] == old["expectedSqlSha256"],
+             "delta_mismatch", "邀请表只允许末尾追加审核过的五个字段。")
+    # Normalize only the exact changes proven above. Everything else must pass
+    # the existing schema, ledger, collection and full-table checks unchanged.
+    pairs[1][0]["sqlSha256"] = pairs[0][0]["sqlSha256"]
+    for section in ("tables", "collections"):
+        normalized[section][INVITATION_TABLE] = before[section][INVITATION_TABLE]
+    result = _validate_additive_delta(before, normalized, delta, planned_new_files, refresh_tables=INVITATION_STAT_TABLES)
+    result.update({"afterSummarySha256": after["summarySha256"], "preservedInvitations": after["invitationCounts"]})
+    return result
+
+
 def _reviewed_delivery_delta(delta):
     return _canonical_bytes(delta) == _canonical_bytes({
         "schemaVersion": 1, "verifier": DELIVERY_VERIFIER, "newMigrationFiles": DELIVERY_MIGRATIONS,
@@ -4461,6 +4606,9 @@ def _validate_minigame_delta(before, after, delta, planned_new_files):
 
 
 def _validate_migration_delta(before, after, delta, planned_new_files):
+    if delta["verifier"] == INVITATION_VERIFIER:
+        return _validate_invitation_delta(before, after, delta, planned_new_files)
+    _require(INVITATION_MIGRATION not in planned_new_files, "delta_mismatch", "邀请配置必须使用专属校验器。")
     if delta["verifier"] == DELIVERY_VERIFIER:
         return _validate_delivery_delta(before, after, delta, planned_new_files)
     _require(not set(planned_new_files).intersection(DELIVERY_MIGRATIONS), "delta_mismatch",
@@ -4530,6 +4678,7 @@ def _equivalent_rehearsed_outcome(rehearsed, production, delta):
                 {"migrationFile": filename},
             )
     _require(set(rehearsed["tables"]) == set(production["tables"]), "migration_outcome_mismatch", "Production table set differs from rehearsal.")
+    invitation_release = delta.get("verifier") == INVITATION_VERIFIER
     delivery_release = delta.get("verifier") == DELIVERY_VERIFIER
     home_release = delta.get("verifier") == HOME_LETTER_VERIFIER
     if home_release:
@@ -4538,10 +4687,11 @@ def _equivalent_rehearsed_outcome(rehearsed, production, delta):
     for table in rehearsed["tables"]:
         if table in ("_migrations", "_collections"):
             _require(rehearsed["tables"][table]["rowCount"] == production["tables"][table]["rowCount"], "migration_outcome_mismatch", "Production system table count differs from rehearsal.", {"table": table})
-        elif (delivery_release or home_release) and table == "sqlite_stat1":
+        elif (invitation_release or delivery_release or home_release) and table == "sqlite_stat1":
             try:
-                stats = _validate_sqlite_stat1_delta(rehearsed, production,
-                                                     DELIVERY_STAT_TABLES if delivery_release else HOME_LETTER_STAT_TABLES)
+                stat_tables = (INVITATION_STAT_TABLES if invitation_release else
+                               DELIVERY_STAT_TABLES if delivery_release else HOME_LETTER_STAT_TABLES)
+                stats = _validate_sqlite_stat1_delta(rehearsed, production, stat_tables)
             except ReleaseError:
                 raise ReleaseError("migration_outcome_mismatch", "正式迁移的 SQLite 索引统计与演练不符。")
             _require(stats["addedCount"] == 0, "migration_outcome_mismatch", "正式迁移出现演练中没有的索引统计。")
@@ -4553,6 +4703,11 @@ def _equivalent_rehearsed_outcome(rehearsed, production, delta):
         if name in new_names:
             for key in ("type", "private"):
                 _require(rehearsed["collections"][name][key] == production["collections"][name][key], "migration_outcome_mismatch", "A new production collection property differs from rehearsal.", {"collection": name, "property": key})
+        elif invitation_release and name == INVITATION_TABLE:
+            left = _invitation_state(rehearsed, True, "migration_outcome_mismatch")
+            right = _invitation_state(production, True, "migration_outcome_mismatch")
+            _require(left["normalizedSha256"] == right["normalizedSha256"], "migration_outcome_mismatch",
+                     "正式邀请集合与副本演练定义不符。")
         elif delivery_release and name in DELIVERY_EVOLUTION:
             left = _delivery_table_state(rehearsed, name, True, "migration_outcome_mismatch")
             right = _delivery_table_state(production, name, True, "migration_outcome_mismatch")
@@ -4632,6 +4787,10 @@ def _validate_post_switch_structure(baseline, current, delta):
             {"table": table},
         )
         inactive_tables.append(table)
+    if delta.get("verifier") == INVITATION_VERIFIER:
+        _invitation_state(current, True, "activation_detected")
+        _require(current["invitationCounts"] == baseline["invitationCounts"],
+                 "activation_detected", "定稿前邀请数量或启停状态发生变化。")
     if delta.get("verifier") == DELIVERY_VERIFIER:
         for name in DELIVERY_EVOLUTION:
             _delivery_table_state(current, name, True, "activation_detected")

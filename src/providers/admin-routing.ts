@@ -3,6 +3,7 @@ export const ADMIN_LOGIN = "/login";
 
 export const adminResources = [
   ["players", "用户管理"],
+  ["invitations", "邀请链接"],
   ["questions", "题库"],
   ["minigames", "小游戏库"],
   ["sessions", "场次配置"],

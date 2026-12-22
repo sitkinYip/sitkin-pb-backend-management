@@ -7,7 +7,7 @@ import {
   Form,
   Input,
   Modal,
-  QRCode,
+  Pagination,
   Radio,
   Select,
   Space,
@@ -19,22 +19,34 @@ import type {
   AdminAssignmentSummary,
   AdminInvitationItem,
   AdminInvitationList,
-  AdminInvitationPatchInput,
+  AdminInvitationInput,
+  InvitationField,
+  InvitationSource,
   GamePlayer,
+  AdminCatalog,
 } from "./contracts";
 import type { HomeLetterList } from "./home-letter-form";
+import {
+  configuration,
+  differences,
+  draftOf,
+  exportInvitation,
+  fieldLabels,
+  fields,
+  initialSources,
+  type CardDraft as Fields,
+} from "./invitation-config";
+import { NfcResult } from "./NfcResult";
+import { InvitationSources } from "./InvitationSources";
+import { createRequestId } from "./request-id";
 import { NfcInvitationList, inviteStyles } from "./NfcInvitationList";
 import {
-  CUSTOM_INVITE_PATH,
   CUSTOM_INVITE_TEXT_FIELDS,
   CUSTOM_INVITE_THEMES,
   buildCustomInviteUrl,
-  buildCloudInviteUrl,
   buildNfcEntryUrl,
-  buildShortInviteUrl,
   normalizeCustomInviteText,
   resolveNfcInviteOrigin,
-  utf8ByteLength,
   validateNfcPassword,
   type CustomInviteConfig,
   type CustomInviteTheme,
@@ -47,8 +59,7 @@ function unavailableReason(task: AdminAssignmentSummary) {
   if (task.sessionStatus !== "published") return "所属场次未发布";
   if (task.status === "cancelled") return "任务已撤回";
   if (task.status === "completed") return "";
-  if (task.status !== "active" && task.status !== "assigned")
-    return "任务状态未知";
+  if (task.status !== "active" && task.status !== "assigned") return "任务状态未知";
   if (task.endsAt && Date.parse(task.endsAt) <= Date.now()) return "任务已过期";
   return "";
 }
@@ -61,21 +72,10 @@ const invitePlaceholders = {
   cta: "例如：接受邀请",
 };
 
-function CustomInviteFields({
-  fillNickname,
-  short,
-}: {
-  fillNickname: () => void;
-  short: boolean;
-}) {
+function CustomInviteFields({ fillNickname }: { fillNickname: () => void }) {
   return (
     <>
-      <Field
-        name="theme"
-        label="视觉风格"
-        initialValue="aurora"
-        extra="自适应日/夜模式"
-      >
+      <Field name="theme" label="视觉风格" extra="自适应日/夜模式">
         <Radio.Group name="nfc-theme" aria-label="视觉风格">
           <Space direction="vertical" size="small">
             {CUSTOM_INVITE_THEMES.map((theme) => (
@@ -89,9 +89,7 @@ function CustomInviteFields({
       {CUSTOM_INVITE_TEXT_FIELDS.map((field) => {
         const { name, label, limit } = field;
         const inputProps = {
-          placeholder: short && name === "note"
-            ? "写下想对受邀人说的话"
-            : invitePlaceholders[name],
+          placeholder: invitePlaceholders[name],
           autoComplete: "off",
           count: {
             show: true,
@@ -108,7 +106,7 @@ function CustomInviteFields({
             rules={[
               {
                 validator: async (_, value) => {
-                  normalizeCustomInviteText(field, value, !short);
+                  normalizeCustomInviteText(field, value);
                 },
               },
             ]}
@@ -118,11 +116,13 @@ function CustomInviteFields({
             ) : (
               <Input
                 {...inputProps}
-                suffix={name === "to" && (
-                  <Button type="link" size="small" onClick={fillNickname}>
-                    填入玩家昵称
-                  </Button>
-                )}
+                suffix={
+                  name === "to" && (
+                    <Button type="link" size="small" onClick={fillNickname}>
+                      填入玩家昵称
+                    </Button>
+                  )
+                }
               />
             )}
           </Field>
@@ -132,175 +132,91 @@ function CustomInviteFields({
   );
 }
 
-function NfcResult({ link, shortTheme }: { link: string; shortTheme?: CustomInviteTheme }) {
-  const [copyStatus, setCopyStatus] = useState("");
-  const result = useRef<HTMLElement>(null);
-  const { pathname, searchParams: params } = new URL(link);
-  const theme = CUSTOM_INVITE_THEMES.find((id) => id === params.get("theme"));
-  const isCustom = pathname === CUSTOM_INVITE_PATH;
-  const isShort = isCustom && params.has("id");
-  const hasPassword = params.has("initialPassword");
-  const bytes = utf8ByteLength(link);
-  // Above 331 bytes a level-M QR has at least 73 modules. Give dense codes
-  // the drawer width and whole-pixel SVG sizing independently of card capacity.
-  const denseQr = bytes > 331;
-  const longLink = bytes > 480;
-  const included = [
-    isShort || params.has("code") ? "邀请短码" : isCustom && "视觉风格",
-    ...CUSTOM_INVITE_TEXT_FIELDS.filter(({ name }) => params.has(name)).map(
-      ({ label }) => label,
-    ),
-    params.has("account") && "玩家账号",
-    hasPassword && "临时密码",
-    params.has("assignmentId") && "目标场次",
-    params.has("letterId") && "首页信",
-  ].filter(Boolean);
-  useEffect(() => {
-    const svg = result.current?.querySelector<SVGSVGElement>(".ant-qrcode > svg");
-    const modules = svg?.viewBox?.baseVal?.width;
-    if (svg && modules) {
-      // Give each QR module a whole number of device pixels, even in a narrow drawer.
-      const step = modules / (window.devicePixelRatio || 1);
-      svg.style.width = `max(min(100%, ${step}px), round(down, 100%, ${step}px))`;
-    }
-    result.current?.focus();
-  }, [link]);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopyStatus("链接已复制。");
-    } catch {
-      setCopyStatus("浏览器未允许复制，请选中链接后手动复制。");
-    }
-  }
-  return (
-    <section
-      className="admin-nfc-result"
-      aria-label="制卡内容已生成"
-      tabIndex={-1}
-      ref={result}
-    >
-      <div>
-        链接类型：{isShort
-          ? `短链邀请函${shortTheme ? ` · ${inviteStyles[shortTheme].label}` : ""}`
-          : theme ? `定制邀请函 · ${inviteStyles[theme].label}` : params.has("code") ? "云端短码直达 App" : "直达应用"}
-      </div>
-      <strong>
-        包含：{included.length ? included.join("、") : "仅打开应用"}
-        {included.length > 0 && !hasPassword && "（不含密码）"}
-      </strong>
-      <label htmlFor="nfc-entry-link">邀请链接</label>
-      <Input.TextArea
-        id="nfc-entry-link"
-        readOnly
-        value={link}
-        rows={3}
-        spellCheck={false}
-      />
-      <Space wrap>
-        <Button onClick={copy}>复制链接</Button>
-        {isCustom && !hasPassword && (
-          <Button href={link} target="_blank" rel="noreferrer">
-            新标签打开预览
-          </Button>
-        )}
-        <span role="status">{copyStatus}</span>
-      </Space>
-      <span>
-        链接占 {bytes} 个 UTF-8 字节。实际 NDEF
-        容量以写卡工具读回结果为准。
-      </span>
-      {longLink && (
-        <Alert
-          type="info"
-          showIcon
-          message="链接较长，适合用二维码或微信分享。如需写卡，请核对 NTAG216 等大容量卡的可用空间。"
-        />
-      )}
-      <QRCode
-        value={link}
-        type={denseQr ? "svg" : "canvas"}
-        size={denseQr ? 512 : 224}
-        style={denseQr ? { width: "100%", height: "auto" } : undefined}
-        color="#000000"
-        bgColor="#ffffff"
-        aria-label="邀请链接二维码"
-      />
-    </section>
-  );
-}
-
-type Fields = Omit<CustomInviteConfig, "account"> & {
-  mode: "direct" | "custom" | "cloud";
-  homeLetter?: string;
-  inviteMode: "short" | "offline";
-  includeAccount: boolean;
-};
-
-type InvitationSelection = {
-  kind: "edit" | "use";
-  item: AdminInvitationItem;
-};
+type InvitationSelection = { kind: "use" | "edit"; item: AdminInvitationItem };
 const invitationPath = "/admin/invitations";
+type EditorProps = {
+  player?: GamePlayer;
+  players: AdminCatalog["players"];
+  record?: AdminInvitationItem;
+  imported?: CustomInviteConfig;
+  web?: boolean;
+  onChanged?: () => void;
+  onClose: () => void;
+};
 
 export function NfcEntryDrawer({
-  player,
+  player: initialPlayer,
+  players,
+  record,
+  imported,
+  web,
+  onChanged,
   onClose,
-}: {
-  player: GamePlayer;
-  onClose: () => void;
-}) {
+}: EditorProps) {
   const [form] = Form.useForm<Fields>();
-  const mode = Form.useWatch("mode", form);
+  const mode = Form.useWatch("mode", form) ?? (web ? "custom" : "direct");
   const isCustom = mode === "custom";
-  const cloud = mode === "cloud";
-  const inviteMode = Form.useWatch("inviteMode", form) ?? "short";
-  const isShort = cloud || (isCustom && inviteMode === "short");
-  const includeAccount = Form.useWatch("includeAccount", form) ?? true;
-  const canIncludePassword = isShort || includeAccount;
+  const isShort = (Form.useWatch("inviteMode", form) ?? "short") === "short";
+  const [owner, setOwner] = useState(record?.player ?? initialPlayer?.id ?? "");
+  const player = players.find((p) => p.id === owner);
+  const [sources, setSources] = useState(
+    record?.fieldSources ?? initialSources(imported ? !!imported.account : !!player),
+  );
+  const [selection, setSelection] = useState<InvitationSelection | undefined>(
+    record ? { kind: "edit", item: record } : undefined,
+  );
+  const usingSaved = isShort && selection?.kind === "use";
+  const editing = isShort && selection?.kind === "edit" ? selection.item : undefined;
+  const includeAccount = Form.useWatch("includeAccount", form) ?? !!player;
+  const canIncludePassword = !!player && (isShort ? sources.account !== "off" : includeAccount);
   const [result, setResult] = useState<{ link: string; shortTheme?: CustomInviteTheme }>();
   const [error, setError] = useState("");
-  const [selection, setSelection] = useState<InvitationSelection>();
-  const [dirty, setDirty] = useState(false);
+  const [cloning, setCloning] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
+  const [dirty, setDirty] = useState(!!imported);
   const [busy, setBusy] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
-  const [saveMessage, setSaveMessage] = useState("");
+  const [conflict, setConflict] = useState<string[]>([]);
   const [modal, modalHolder] = Modal.useModal();
   const pending = useRef(false);
   const mounted = useRef(false);
+  const attempts = useRef(new Map<string, string>());
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => {
+      mounted.current = false;
+    };
   }, []);
 
+  const [listPage, setListPage] = useState(1);
   const invitations = useAdminData<AdminInvitationList>(
-    isShort ? `${invitationPath}?player=${encodeURIComponent(player.id)}` : "",
+    isShort && initialPlayer && !record
+      ? invitationPath +
+          "?player=" +
+          encodeURIComponent(initialPlayer.id) +
+          (listPage > 1 ? "&page=" + listPage : "")
+      : "",
   );
   const list = invitations.data?.invitations ?? [];
-  const missingRoute = unavailable || (
-    invitations.error instanceof GameRequestError && invitations.error.status === 404
-  );
-  const ready = !!invitations.data && !invitations.loading && !invitations.error && !missingRoute;
-  const usingSaved = isShort && selection?.kind === "use";
-  const editing = isShort && selection?.kind === "edit" ? selection.item : undefined;
-  const query = useAdminData<{ items: AdminAssignmentSummary[] }>(
-    "/admin/assignments",
-  );
+  const missingRoute =
+    unavailable || (invitations.error instanceof GameRequestError && invitations.error.status === 404);
+  const ready =
+    !missingRoute &&
+    (!!record || !initialPlayer || (!!invitations.data && !invitations.loading && !invitations.error));
+  const query = useAdminData<{ items: AdminAssignmentSummary[] }>("/admin/assignments");
   const tasks =
-    query.loading || query.error
-      ? []
-      : (query.data?.items ?? []).filter((task) => task.player === player.id);
-
+    query.loading || query.error ? [] : (query.data?.items ?? []).filter((t) => t.player === owner);
   const letters = useAdminData<HomeLetterList>("/admin/home-letters");
-  // A saved binding may target a draft. Never carry it into a static URL.
   const letterField = isShort ? "homeLetter" : "letterId";
   const letterOptions = (letters.data?.items ?? []).map((letter) => {
-    const outsideAudience = letter.audienceType === "selected" && !letter.recipientIds.includes(player.id);
-    const eligibleStatus = letter.status === "published" || (isShort && letter.status === "draft");
+    const outside = !!owner && letter.audienceType === "selected" && !letter.recipientIds.includes(owner);
+    const eligible =
+      letter.status === "published" ||
+      (isShort && sources.letterId === "cloud" && letter.status === "draft");
     return {
       value: letter.id,
-      label: `${letter.title} · ${statusLabels[letter.status]}${outsideAudience ? " · 玩家不在受众内" : ""}`,
-      disabled: outsideAudience || !eligibleStatus,
+      label: letter.title + " · " + statusLabels[letter.status] + (outside ? " · 玩家不在受众内" : ""),
+      disabled: outside || !eligible,
     };
   });
 
@@ -311,16 +227,17 @@ export function NfcEntryDrawer({
   }
   function refresh() {
     clearResult();
-    if (!isShort) form.resetFields(["assignmentId"]);
+    if (!isShort) form.setFieldValue("assignmentId", "");
     void query.refresh();
   }
   function fillNickname() {
+    if (!player) return;
     clearResult();
-    if (isShort) setDirty(true);
+    setDirty(isShort);
     form.setFieldValue("to", player.displayName);
+    changeSourceIfOff("to");
     void form.validateFields(["to"]).catch(() => {});
   }
-
   function discardDraft(action: () => void) {
     if (pending.current) return;
     if (!isShort || !dirty) {
@@ -335,195 +252,277 @@ export function NfcEntryDrawer({
       onOk: action,
     });
   }
-
   function selectOffline() {
     setSelection(undefined);
+    setCloning(false);
     setDirty(false);
-    form.setFieldValue("mode", "custom");
-    form.setFieldValue("inviteMode", "offline");
     clearResult();
-  }
-
-  function loadDraft(item?: AdminInvitationItem) {
-    setDirty(false);
-    setSelection(item ? { kind: "edit", item } : undefined);
+    setConflict([]);
     form.setFieldsValue({
-      theme: item?.theme ?? "aurora",
-      to: item?.recipient ?? "",
-      title: item?.title ?? "",
-      note: item?.note ?? "",
-      meta: item?.meta ?? "",
-      cta: item?.cta ?? "",
-      assignmentId: item?.assignment ?? "",
-      homeLetter: item?.homeLetter ?? "",
+      inviteMode: "offline",
+      letterId: "",
+      initialPassword: "",
+      includeAccount: !!player,
     });
-    form.setFields(
-      CUSTOM_INVITE_TEXT_FIELDS.map(({ name }) => ({ name, errors: [] })),
-    );
   }
-
-  function setDraft(item?: AdminInvitationItem) {
-    discardDraft(() => {
+  function loadDraft(item?: AdminInvitationItem, use = false) {
+    const id = item?.player ?? initialPlayer?.id ?? "";
+    setOwner(id);
+    setSources(item?.fieldSources ?? initialSources(!!id));
+    setDirty(false);
+    setCloning(false);
+    setConflict([]);
+    clearResult();
+    setSelection(item ? { kind: use ? "use" : "edit", item } : undefined);
+    form.setFieldsValue({ ...draftOf(item), includeAccount: !!id, letterId: "" });
+    form.setFields(CUSTOM_INVITE_TEXT_FIELDS.map(({ name }) => ({ name, errors: [] })));
+  }
+  function changeSourceIfOff(key: InvitationField) {
+    setSources((prev) => (prev[key] === "off" ? { ...prev, [key]: "cloud" } : prev));
+  }
+  function changeSource(key: InvitationField, value: InvitationSource) {
+    clearResult();
+    setDirty(true);
+    setSources({ ...sources, [key]: value });
+    if (key === "account") form.setFieldValue("initialPassword", "");
+    if (value === "off" && key !== "account")
+      form.setFieldValue(key === "letterId" ? "homeLetter" : key, key === "theme" ? "aurora" : "");
+  }
+  function choosePlayer(id: string) {
+    if (id === owner) return;
+    const apply = () => {
       clearResult();
-      loadDraft(item);
-    });
-  }
-
-  function shortResult(item: AdminInvitationItem, initialPassword = "") {
-    if (item.player !== player.id)
-      throw new Error("邀请函的关联玩家已变化，请刷新列表后重新选用。");
-    const origin = resolveNfcInviteOrigin(import.meta.env.VITE_NFC_INVITE_ORIGIN);
-    const link = (cloud ? buildCloudInviteUrl : buildShortInviteUrl)({ code: item.code, initialPassword }, origin);
-    return { link, shortTheme: item.theme };
-  }
-
-  async function drawSaved(item: AdminInvitationItem, initialPassword?: string) {
-    if (!ready || item.status !== "active") {
-      setError("该邀请函当前不可制卡，请刷新邀请函列表。");
+      setDirty(isShort);
+      setOwner(id);
+      form.setFieldsValue({
+        initialPassword: "",
+        assignmentId: "",
+        homeLetter: "",
+        letterId: "",
+        to: "",
+        includeAccount: !!id,
+      });
+      setSources({
+        ...sources,
+        account: id ? (owner ? sources.account : "cloud") : "off",
+        assignmentId: "cloud",
+        letterId: "cloud",
+        to: "cloud",
+      });
+    };
+    if (!owner && !dirty && !editing) {
+      apply();
       return;
     }
-    try {
-      const password = initialPassword ?? (await form.validateFields(["initialPassword"])).initialPassword;
-      if (
-        !mounted.current ||
-        pending.current ||
-        form.getFieldValue("mode") !== mode ||
-        (!cloud && form.getFieldValue("inviteMode") !== "short")
-      ) return;
-      setResult(shortResult(item, password));
-      setSelection({ kind: "use", item });
-      setDirty(false);
-    } catch (cause) {
-      if (cause instanceof Error) setError(cause.message);
-    }
+    modal.confirm({
+      title: "更换关联玩家？",
+      content:
+        "将清空密码、称呼、任务和信件。请核对其他私人文案。保存后原卡的密码预填失效，旧卡明文仍可读取，请清理旧卡并按需重置旧口令。",
+      okText: "确认更换",
+      cancelText: "取消",
+      onOk: apply,
+    });
   }
-
-  async function writeInvitation(
-    payload: AdminInvitationPatchInput,
-    id: string | undefined,
-    onSaved: (saved: AdminInvitationItem) => void,
-  ) {
+  function showCard(item: AdminInvitationItem, password = "") {
+    setResult({ link: exportInvitation(item, isCustom, password), shortTheme: item.theme });
+  }
+  async function openFresh(item: AdminInvitationItem, use: boolean, password = "") {
     if (pending.current || !ready) return;
     pending.current = true;
     setBusy(true);
     clearResult();
     try {
-      const saved = await gameRequest<AdminInvitationItem>(
-        id ? `${invitationPath}/${encodeURIComponent(id)}` : invitationPath,
-        payload,
-        id ? "PATCH" : "POST",
+      const fresh = await gameRequest<AdminInvitationItem>(
+        invitationPath + "/" + encodeURIComponent(item.id),
       );
       if (!mounted.current) return;
-      onSaved(saved);
-      await invitations.refresh();
+      if (fresh.id !== item.id || fresh.player !== item.player || fresh.code !== item.code)
+        throw new Error("邀请函的关联玩家已变化，请刷新列表后重新选用。");
+      if (password && fresh.loginRevision !== item.loginRevision)
+        throw new Error("登录绑定已更改，请重新选用。");
+      loadDraft(fresh, use);
+      if (use) showCard(fresh, password);
     } catch (cause) {
-      if (!mounted.current) return;
-      if (cause instanceof GameRequestError) {
-        if (cause.status === 404 && cause.code !== "INVITATION_NOT_FOUND") {
-          setUnavailable(true);
-        } else if (cause.status === 404 || cause.status === 409) {
-          setError("邀请函已变化。请刷新列表并核对最新内容，当前表单已保留。");
-        } else if (cause.status === 403) {
-          setError("当前管理员没有修改邀请函的权限。");
-        } else {
-          setError(cause.message);
-        }
-      } else {
-        setError("邀请函操作结果未确认。请先刷新列表，再决定是否重新保存。");
-      }
+      if (mounted.current) setError(cause instanceof Error ? cause.message : "加载邀请链接失败。");
     } finally {
       pending.current = false;
       if (mounted.current) setBusy(false);
     }
   }
 
+  async function writeInvitation(
+    changes: Partial<AdminInvitationInput> & { revokeLogin?: boolean },
+    item?: AdminInvitationItem,
+    password = "",
+    toggle = false,
+  ) {
+    if (pending.current || !ready) return;
+    pending.current = true;
+    setBusy(true);
+    clearResult();
+    const path = item ? invitationPath + "/" + encodeURIComponent(item.id) : invitationPath;
+    const body = item ? { ...changes, expectedVersion: item.revision } : changes;
+    const signature = JSON.stringify([path, body]);
+    const requestId = attempts.current.get(signature) ?? createRequestId();
+    attempts.current.set(signature, requestId);
+    try {
+      const saved = await gameRequest<AdminInvitationItem>(
+        path,
+        { ...body, requestId },
+        item ? "PATCH" : "POST",
+      );
+      attempts.current.delete(signature);
+      if (!mounted.current) return;
+      if (!toggle || selection?.item.id === saved.id) loadDraft(saved);
+      setSaveMessage(
+        toggle ? (saved.status === "active" ? "邀请函已启用。" : "邀请函已停用。") : "邀请函已保存。",
+      );
+      onChanged?.();
+      void invitations.refresh();
+      if (!toggle && saved.status === "active") {
+        if (
+          password &&
+          (saved.player !== owner ||
+            saved.playerAccount !== player?.account ||
+            (item && item.loginRevision !== saved.loginRevision))
+        ) {
+          setError("已保存，登录绑定已变化。请核对后再填写临时密码。");
+          return;
+        }
+        try {
+          showCard(saved, password);
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : "请核对写卡字段。");
+        }
+      }
+    } catch (cause) {
+      if (!mounted.current) return;
+      if (cause instanceof GameRequestError) {
+        if (cause.status === 404 && cause.code !== "INVITATION_NOT_FOUND") setUnavailable(true);
+        else if (cause.status === 404 || cause.status === 409) {
+          setError("邀请函已变化。请刷新列表并核对最新内容，当前表单已保留。");
+          if (item && cause.status === 409) {
+            try {
+              const fresh = await gameRequest<AdminInvitationItem>(path);
+              if (mounted.current)
+                setConflict([
+                  "当前版本 " + fresh.revision + "，原版本 " + item.revision,
+                  ...differences(item, fresh).changes,
+                  ...(item.status !== fresh.status ? ["启停状态已改变"] : []),
+                ]);
+            } catch {
+              /* Keep the draft if the comparison cannot be loaded. */
+            }
+          }
+        } else setError(cause.status === 403 ? "当前管理员没有修改邀请函的权限。" : cause.message);
+      } else
+        setError("邀请函操作结果未确认。请先刷新列表，再决定是否重新保存。相同内容重试将复用请求标识。");
+    } finally {
+      pending.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
   function toggleInvitation(item: AdminInvitationItem) {
     const status = item.status === "active" ? "disabled" : "active";
-    void writeInvitation({ status }, item.id, (saved) => {
-      if (selection?.item.id === saved.id) {
-        if (selection.kind === "use" && status === "disabled") loadDraft(saved);
-        else setSelection({ kind: selection.kind, item: saved });
-      }
-      setSaveMessage(status === "active" ? "邀请函已启用。" : "邀请函已停用。");
-    });
+    discardDraft(() =>
+      modal.confirm({
+        title: status === "active" ? "启用这条短链？" : "停用这条短链？",
+        content: "将同时影响此码的直达应用、定制邀请函和所有副本。",
+        okText: "确认操作",
+        cancelText: "取消",
+        onOk: () => writeInvitation({ status }, item, "", true),
+      }),
+    );
   }
 
-  function generate({
-    mode, inviteMode, includeAccount, assignmentId = "", initialPassword = "",
-    homeLetter = "", letterId = "", ...custom
-  }: Fields) {
+  function generate() {
     clearResult();
-    const short = mode === "cloud" || (mode === "custom" && inviteMode === "short");
-    if (short && selection?.kind === "use") {
-      const current = list.find(({ id }) => id === selection.item.id);
-      if (current) void drawSaved(current, initialPassword);
-      else setError("邀请函已变化，请从列表重新选用。");
+    const input: Fields = form.getFieldsValue(true);
+    const { assignmentId = "", initialPassword = "", homeLetter = "", letterId = "" } = input;
+    if (usingSaved && selection) {
+      void openFresh(selection.item, true, initialPassword);
       return;
     }
     if (
       assignmentId &&
-      !(short && editing?.assignment === assignmentId) &&
-      !tasks.some((task) => task.id === assignmentId && !unavailableReason(task))
+      editing?.assignment !== assignmentId &&
+      !tasks.some((t) => t.id === assignmentId && !unavailableReason(t))
     ) {
       setError("该任务当前不可用于制卡，请刷新并重新选择。");
       return;
     }
     try {
-      const origin = resolveNfcInviteOrigin(
-        import.meta.env.VITE_NFC_INVITE_ORIGIN,
-      );
-      if (short) {
-        const payload: AdminInvitationPatchInput = { theme: custom.theme ?? "aurora" };
-        const trimmedPassword = initialPassword.trim();
-        for (const field of CUSTOM_INVITE_TEXT_FIELDS) {
-          const raw = custom[field.name] ?? "";
-          const value = normalizeCustomInviteText(field, raw, false);
-          if (
-            initialPassword &&
-            (raw.includes(initialPassword) || (trimmedPassword && value.includes(trimmedPassword)))
-          )
-            throw new Error(`${field.label}不能包含临时密码。`);
-          payload[field.name === "to" ? "recipient" : field.name] = value;
+      const origin = resolveNfcInviteOrigin(import.meta.env.VITE_NFC_INVITE_ORIGIN);
+      const target = isShort ? homeLetter : letterId;
+      if (
+        target &&
+        (!editing || editing.homeLetter !== target || sources.letterId !== editing.fieldSources.letterId) &&
+        (!letters.data?.supportsDelivery ||
+          letters.loading ||
+          letters.error ||
+          !letterOptions.some((o) => o.value === target && !o.disabled))
+      )
+        throw new Error("该首页信当前不可用于制卡，请重新选择。");
+      if (isShort) {
+        const config = configuration(input, player, sources, editing);
+        if (!editing) {
+          void writeInvitation(config, undefined, initialPassword);
+          return;
         }
-        if (!editing) payload.player = player.id;
-        if (letters.data?.supportsDelivery && (editing?.homeLetter ?? "") !== homeLetter) payload.homeLetter = homeLetter;
-        if (!editing || editing.assignment !== assignmentId) payload.assignment = assignmentId;
-        void writeInvitation(payload, editing?.id, (saved) => {
-          if (saved.player !== player.id) {
-            setSelection(undefined);
-            setDirty(false);
-            setError("邀请函已保存，关联玩家已变化。请在对应玩家下重新选用制卡。");
-            return;
-          }
-          loadDraft(saved);
-          setSaveMessage("邀请函已保存。");
-          if (saved.status === "active") setResult(shortResult(saved, initialPassword));
+        const { patch, changes } = differences(editing, config);
+        if (!changes.length) {
+          void openFresh(editing, true, initialPassword);
+          return;
+        }
+        modal.confirm({
+          title: "保存原短链 " + editing.code + "？",
+          content: (
+            <div className="admin-invite-changes">
+              <p>同码的两个入口和所有副本同时生效。原卡需要继续独立使用时，请另存为新短链。</p>
+              {changes.map((change) => (
+                <p key={change}>{change}</p>
+              ))}
+              {initialPassword && <p>临时密码只写入新链接，需重写卡或重新分享。</p>}
+            </div>
+          ),
+          okText: "确认保存",
+          cancelText: "返回编辑",
+          onOk: () => writeInvitation(patch, editing, initialPassword),
         });
         return;
       }
-      if (letterId && (!letters.data?.supportsDelivery || letters.loading || letters.error ||
-        !letterOptions.some((option) => option.value === letterId && !option.disabled))) {
-        throw new Error("该首页信当前不可用于制卡，请重新选择。");
-      }
       const entry = {
-        account: includeAccount ? player.account : "",
+        account: includeAccount ? player?.account : "",
         initialPassword,
         assignmentId,
         letterId,
       };
       setResult({
-        link: mode === "custom"
-          ? buildCustomInviteUrl({ ...custom, ...entry }, origin)
+        link: isCustom
+          ? buildCustomInviteUrl({ ...input, ...entry }, origin)
           : buildNfcEntryUrl(entry, origin),
       });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "邀请内容生成失败。");
     }
   }
-
-  const primaryLabel = !isShort || usingSaved
-    ? "生成链接"
-    : editing?.status === "disabled" ? "保存邀请函" : "保存并生成链接";
+  function clone() {
+    setSelection(undefined);
+    setCloning(true);
+    setDirty(true);
+    setConflict([]);
+    clearResult();
+    form.setFieldValue("initialPassword", "");
+    setSaveMessage("另存为新短链。保存后生成独立短码，不复制临时密码。");
+  }
+  const primaryLabel =
+    !isShort || usingSaved
+      ? "生成链接"
+      : editing
+        ? "保存原短链"
+        : cloning
+          ? "另存为新短链"
+          : "保存并生成链接";
 
   return (
     <EditorDrawer
@@ -537,95 +536,85 @@ export function NfcEntryDrawer({
       maskClosable={!busy}
       extra={
         <Space wrap>
-          <Button disabled={busy} onClick={() => discardDraft(onClose)}>关闭</Button>
-          <Button
-            type="primary"
-            disabled={isShort && !ready}
-            loading={busy}
-            onClick={() => form.submit()}
-          >
+          <Button disabled={busy} onClick={() => discardDraft(onClose)}>
+            关闭
+          </Button>
+          <Button type="primary" disabled={isShort && !ready} loading={busy} onClick={() => form.submit()}>
             {primaryLabel}
           </Button>
         </Space>
       }
     >
       {modalHolder}
-      <Descriptions
-        column={1}
-        size="small"
-        items={[
-          { key: "account", label: "登录账号", children: player.account },
-          { key: "name", label: "昵称", children: player.displayName },
-        ]}
-      />
+      {player && (
+        <Descriptions
+          column={1}
+          size="small"
+          items={[
+            { key: "account", label: "登录账号", children: player.account },
+            { key: "name", label: "昵称", children: player.displayName },
+          ]}
+        />
+      )}
       <Form
         className="admin-extra-form"
         name="nfc-entry"
         layout="vertical"
         form={form}
         component="div"
-        preserve={false}
-        clearOnDestroy
+        initialValues={{
+          ...draftOf(record),
+          ...imported,
+          homeLetter: imported?.letterId ?? record?.homeLetter ?? "",
+          includeAccount: !!player,
+        }}
         disabled={busy}
         scrollToFirstError={{ focus: true }}
         onValuesChange={(changed: Partial<Fields>) => {
           clearResult();
-          if (changed.includeAccount === false)
-            form.resetFields(["initialPassword"]);
-          if (isShort && changed.mode === "direct") {
-            if (dirty) form.setFieldValue("mode", mode);
-            discardDraft(() => {
-              form.setFieldValue("mode", "direct");
-              setSelection(undefined);
-              setDirty(false);
-            });
-          } else if (isShort && changed.inviteMode === "offline") {
+          if (changed.includeAccount === false) form.resetFields(["initialPassword"]);
+          if (changed.inviteMode === "offline") {
             if (dirty) form.setFieldValue("inviteMode", "short");
             discardDraft(selectOffline);
-          } else if (changed.mode === "direct" || changed.inviteMode === "offline") {
-            setSelection(undefined);
+          } else if (changed.inviteMode === "short") {
+            setSources(initialSources(!!player));
+            form.setFieldsValue({ homeLetter: "", initialPassword: "", name: "" });
             setDirty(false);
-          } else if (
-            isShort && (
-              changed.theme !== undefined ||
-              changed.assignmentId !== undefined ||
-              changed.homeLetter !== undefined ||
-              CUSTOM_INVITE_TEXT_FIELDS.some(({ name }) => changed[name] !== undefined)
-            )
-          ) {
+          } else if (isShort && !changed.mode && changed.initialPassword === undefined) {
             setDirty(true);
+            if (changed.homeLetter) changeSourceIfOff("letterId");
+            for (const key of fields)
+              if (key !== "account" && key !== "letterId" && changed[key]) changeSourceIfOff(key);
           }
         }}
         onFinish={generate}
       >
         <Field
           name="mode"
+          initialValue={web ? "custom" : "direct"}
           label="入口形态"
-          initialValue="direct"
           extra={
-            cloud ? "碰卡后由 App 读取最新绑定，换信或改场次无需重写卡片。" : isCustom
+            isCustom
               ? "先在浏览器查看邀请函，再点页内按钮打开或安装 App（/invite）。"
               : "碰卡后由系统直接打开 App（/nfc/invite）。"
           }
         >
           <Radio.Group name="nfc-mode" aria-label="入口形态">
-            <Radio value="cloud">云端短码直达 App（推荐）</Radio>
             <Radio value="direct">直达应用</Radio>
             <Radio value="custom">定制邀请函网页</Radio>
           </Radio.Group>
         </Field>
-        {isCustom && (
-          <Field name="inviteMode" label="邀请函链接" initialValue="short">
-            <Radio.Group className="admin-nfc-options" name="nfc-invite-mode" aria-label="邀请函链接">
-              <Radio value="short">
-                短链邀请函（推荐）
-                <small>约 48 字节起，适配 NTAG215，发卡后可修改文案</small>
-              </Radio>
-              <Radio value="offline">纯参数离线链接（不落库）</Radio>
-            </Radio.Group>
-          </Field>
-        )}
-        {isShort && (
+        <Field name="inviteMode" initialValue="short" label="链接方式">
+          <Radio.Group className="admin-nfc-options" name="nfc-invite-mode" aria-label="链接方式">
+            <Radio value="short">
+              云端短链（推荐）<small>下次打开时读取最新配置，两个入口共用短码</small>
+            </Radio>
+            <Radio value="offline">
+              纯参数离线链接（不落库）<small>更换内容需重写卡或重新分享</small>
+            </Radio>
+          </Radio.Group>
+        </Field>
+        {isShort && initialPlayer && !record && (
           <NfcInvitationList
             items={list}
             loading={invitations.loading || (!invitations.data && !invitations.error)}
@@ -638,43 +627,140 @@ export function NfcEntryDrawer({
               void invitations.refresh();
             }}
             onOffline={selectOffline}
-            onNew={() => setDraft()}
-            onSelect={(item) => discardDraft(() => {
-              clearResult();
-              void drawSaved(item);
-            })}
-            onEdit={setDraft}
+            onNew={() => discardDraft(() => loadDraft())}
+            onSelect={(item) => discardDraft(() => void openFresh(item, true))}
+            onEdit={(item) => discardDraft(() => void openFresh(item, false))}
             onToggle={toggleInvitation}
           />
         )}
-        {isShort && !usingSaved && !missingRoute && (
-          <Alert
-            type="info"
-            showIcon
-            message={editing ? `正在编辑 ${editing.code}` : "新建短链邀请函"}
-            description="此短链关联当前玩家。保存文案或停用邀请函会影响已发出的卡片。"
-          />
+        {isShort &&
+          !!initialPlayer &&
+          !record &&
+          invitations.data &&
+          invitations.data.total > invitations.data.perPage && (
+            <Pagination
+              simple
+              size="small"
+              current={listPage}
+              pageSize={invitations.data.perPage}
+              total={invitations.data.total}
+              onChange={(page) => {
+                clearResult();
+                setListPage(page);
+              }}
+              disabled={busy || invitations.loading}
+            />
+          )}
+        {isShort && !missingRoute && (
+          <>
+            <Alert
+              type="info"
+              showIcon
+              message={
+                selection
+                  ? (usingSaved ? "正在选用 " : "正在编辑 ") + selection.item.code
+                  : cloning
+                    ? "另存为新短链"
+                    : "新建短链邀请函"
+              }
+              description="原码编辑和启停会影响两个入口。更换首跳路径或写入链接的内容，需要重写卡或重新分享。"
+            />
+            {selection && (
+              <Space wrap>
+                {usingSaved && (
+                  <Button onClick={() => void openFresh(selection.item, false)}>编辑原短链</Button>
+                )}
+                <Button onClick={clone}>另存为新短链</Button>
+                {editing && (
+                  <Button onClick={() => discardDraft(() => void openFresh(editing, false))}>
+                    重新加载
+                  </Button>
+                )}
+                {editing && (
+                  <Button
+                    danger
+                    onClick={() =>
+                      discardDraft(() =>
+                        modal.confirm({
+                          title: "作废旧卡密码预填？",
+                          content: "旧卡明文仍可读取，真实密码不会变更。需要时请另行重置密码。",
+                          okText: "确认作废",
+                          cancelText: "取消",
+                          onOk: () => writeInvitation({ revokeLogin: true }, editing),
+                        }),
+                      )
+                    }
+                  >
+                    作废密码预填
+                  </Button>
+                )}
+              </Space>
+            )}
+            {!usingSaved && (
+              <>
+                <Field name="name" label="管理名称（仅后台可见）">
+                  <Input autoComplete="off" maxLength={64} placeholder="例如 冬日首发卡" />
+                </Field>
+                <Field label="关联玩家">
+                  <Select
+                    aria-label="关联玩家"
+                    value={owner}
+                    onChange={choosePlayer}
+                    showSearch
+                    optionFilterProp="label"
+                    options={[
+                      { label: "公共卡 · 不关联玩家", value: "" },
+                      ...players
+                        .filter((p) => p.status === "active" || p.id === owner)
+                        .map((p) => ({
+                          value: p.id,
+                          label: p.displayName + " · " + p.account,
+                          disabled: p.status !== "active",
+                        })),
+                    ]}
+                  />
+                </Field>
+                <Checkbox
+                  disabled={!player || busy}
+                  checked={sources.account !== "off"}
+                  onChange={(event) => changeSource("account", event.target.checked ? "cloud" : "off")}
+                >
+                  预填玩家账号
+                </Checkbox>
+                <InvitationSources
+                  isCustom={isCustom}
+                  busy={busy}
+                  bound={!!player}
+                  sources={sources}
+                  changeSource={changeSource}
+                />
+              </>
+            )}
+          </>
         )}
-        {(isCustom || cloud) && !usingSaved && (
-          <CustomInviteFields fillNickname={fillNickname} short={isShort} />
-        )}
+        {isCustom && !usingSaved && <CustomInviteFields fillNickname={fillNickname} />}
         {!usingSaved && (letters.loading || letters.error || letters.data?.supportsDelivery) && (
           <Field
             key={letterField}
             name={letterField}
-            initialValue=""
             label="唤起首页信 / 沉浸信（可选）"
             extra={
-              letters.loading ? <span role="status">正在加载首页信…</span> : letters.error ? (
+              letters.loading ? (
+                <span role="status">正在加载首页信…</span>
+              ) : letters.error ? (
                 <Space wrap>
                   首页信加载失败。
-                  <Button size="small" onClick={() => void letters.refresh()}>重试加载首页信</Button>
+                  <Button size="small" onClick={() => void letters.refresh()}>
+                    重试加载首页信
+                  </Button>
                 </Space>
-              ) : !letterOptions.some((option) => !option.disabled)
-                ? "暂无可选的首页信，请在「首页信」中检查发布状态和受众。"
-                : isShort
-                  ? "仅已发布的信件会生效，未开放或已读完时直接进入关联场次。"
-                  : "仅可选择已发布的信件。信件 ID 会写入链接，换信需重新写卡。"
+              ) : !letterOptions.some((option) => !option.disabled) ? (
+                "暂无可选的首页信，请在「首页信」中检查发布状态和受众。"
+              ) : isShort ? (
+                "仅已发布的信件会生效，未开放或已读完时直接进入关联场次。"
+              ) : (
+                "仅可选择已发布的信件。信件 ID 会写入链接，换信需重新写卡。"
+              )
             }
           >
             <Select
@@ -686,8 +772,8 @@ export function NfcEntryDrawer({
           </Field>
         )}
         {!isShort && (
-          <Field name="includeAccount" initialValue={true} valuePropName="checked">
-            <Checkbox>写入玩家账号</Checkbox>
+          <Field name="includeAccount" valuePropName="checked">
+            <Checkbox disabled={!player || busy}>写入玩家账号</Checkbox>
           </Field>
         )}
         {!usingSaved && (
@@ -699,7 +785,7 @@ export function NfcEntryDrawer({
               </Button>
             </div>
             <div role="radiogroup" aria-labelledby="nfc-target-label">
-              <Field name="assignmentId" initialValue="">
+              <Field name="assignmentId">
                 <Radio.Group className="admin-nfc-tasks" name="nfc-target">
                   <Radio value="">不指定场次</Radio>
                   {editing?.assignment && !tasks.some((task) => task.id === editing.assignment) && (
@@ -734,22 +820,17 @@ export function NfcEntryDrawer({
               />
             ) : (
               !tasks.length && (
-                <Alert
-                  type="info"
-                  showIcon
-                  message="此玩家还没有派发记录。可继续生成不指定场次的卡片。"
-                />
+                <Alert type="info" showIcon message="此玩家还没有派发记录。可继续生成不指定场次的卡片。" />
               )
             )}
           </>
         )}
         <Field
           name="initialPassword"
-          initialValue=""
           label="临时密码（可选）"
           extra={
             isShort
-              ? "请使用该玩家已设置的临时密码。填写后仅在本地拼接到制卡链接，可留空。"
+              ? "仅在本地写入密码和绑定版本。链接含明文，变更密码后需重新写卡或分享。"
               : includeAccount
                 ? "留空则由玩家自行输入密码；填写则作为预填临时密码写入卡片。请使用已为该玩家设置的密码。"
                 : "不写入账号时不能单独携带临时密码。"
@@ -764,7 +845,7 @@ export function NfcEntryDrawer({
           ]}
         >
           <Input.Password
-            disabled={!canIncludePassword}
+            disabled={busy || !canIncludePassword}
             visibilityToggle={canIncludePassword}
             autoComplete="off"
             autoCapitalize="none"
@@ -796,6 +877,28 @@ export function NfcEntryDrawer({
       </Form>
       {error && <Alert type="error" showIcon message={error} />}
       {saveMessage && <div role="status">{saveMessage}</div>}
+      {conflict.length > 0 && (
+        <Alert
+          type="warning"
+          message="其他管理员已更新"
+          description={conflict.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        />
+      )}
+      {result && isShort && selection && (
+        <p>
+          短码 {selection.item.code} · 后台配置{" "}
+          {fields
+            .filter(
+              (key) =>
+                selection.item.fieldSources[key] === "cloud" &&
+                (isCustom || ["account", "assignmentId", "letterId"].includes(key)),
+            )
+            .map((key) => fieldLabels[key])
+            .join("、") || "无"}
+        </p>
+      )}
       {result && <NfcResult key={result.link} {...result} />}
     </EditorDrawer>
   );

@@ -25,6 +25,7 @@ import { navigationResources } from "./components/navigation";
 import { ColorModeContextProvider } from "./contexts/color-mode";
 import { ContentPage } from "./game/ContentPages";
 import { MinigameLibraryPage } from "./game/MinigameLibraryPage";
+import { InvitationsPage } from "./game/InvitationsPage";
 import { HomeLettersPage } from "./game/HomeLettersPage";
 import { AuditPage, OperationPage } from "./game/OperationPages";
 import { AdminProfilePage } from "./pages/admin-accounts/Profile";
@@ -119,6 +120,7 @@ function App() {
                     />
                   ))}
                   <Route path="/minigames" element={<MinigameLibraryPage />} />
+                  <Route path="/invitations" element={<InvitationsPage />} />
                   <Route path="/home-letters" element={<HomeLettersPage readOnly={role === "auditor"} />} />
                   {(
                     [

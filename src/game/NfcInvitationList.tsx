@@ -84,7 +84,9 @@ export function NfcInvitationList({
                 </Tag>
                 {selection === item.id && <Tag>当前邀请函</Tag>}
               </div>
-              <strong>{item.title || "默认标题"}</strong>
+              <strong>{item.name || item.title || "默认标题"}</strong>
+              {item.name && item.title && <span>{item.title}</span>}
+              {!!item.issues?.length && <Typography.Text type="warning">{item.issues.join("、")}</Typography.Text>}
               <Typography.Text type="secondary">
                 {inviteStyles[item.theme].label}
                 {item.sessionTitle && ` · ${item.sessionTitle}`}

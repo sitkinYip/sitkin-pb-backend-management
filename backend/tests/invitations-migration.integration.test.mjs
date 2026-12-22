@@ -42,8 +42,8 @@ function inspectSchema(directory) {
       assert.equal(schema[`${operation}Rule`], null);
     const fields = Object.fromEntries(JSON.parse(schema.fields).map((field) => [field.name, field]));
     assert.deepEqual(Object.keys(fields).sort(), [
-      "assignment", "code", "created", "createdBy", "cta", "homeLetter", "id", "meta", "note",
-      "player", "recipient", "status", "theme", "title", "updated",
+      "assignment", "code", "created", "createdBy", "cta", "fieldSources", "fixedAccount", "homeLetter", "id", "loginRevision", "meta", "name", "note",
+      "player", "recipient", "revision", "status", "theme", "title", "updated",
     ]);
     assert.equal(fields.code.type, "text");
     assert.equal(fields.code.pattern, "^[A-Za-z0-9_-]{6,32}$");
@@ -146,9 +146,39 @@ print(json.dumps(runner._validate_migration_delta(before, after, delta, delta['n
   assert.equal(result.addedCollectionCount, 1);
   assert.equal(result.addedTableCount, 1);
   assert.equal(result.addedSchemaObjectCount, 4);
-  assert.deepEqual(await newApi(), { status: 200, data: { invitations: [] } });
+  const originalList = await server.request("/api/collections/game_invitations/records", { token: server.superToken });
+  assert.equal(originalList.status, 200);
+  assert.deepEqual(originalList.data.items, []);
   const after = summary(restored);
   await server.restart();
   assert.deepEqual(summary(restored), after);
   t.diagnostic(`Restored copy: ledger=${before.migrationFiles.length}→${after.migrationFiles.length}, collections=${Object.keys(before.collections).length}→${Object.keys(after.collections).length}, new schema objects=${result.addedSchemaObjectCount}`);
+});
+
+test("R2 restored copy preserves codes, relations, status, text and indexes across configuration upgrade", { timeout: 180000 }, async t => {
+  const all = (await readdir(new URL("../pb_migrations",import.meta.url))).filter(x => /^\d+_.+\.js$/.test(x)).sort();
+  const server = await createTestServer({migrationNames:all.filter(x=>x<"1797380300")});
+  t.after(()=>server.stop());
+  const records = "/api/collections/game_invitations/records";
+  const old = [];
+  for (const status of ["active","disabled"]) {
+    const res = await server.request(records,{method:"POST",token:server.superToken,body:{
+      code:"card_"+status, status, theme:"letter", title:"跨年", recipient:"旅客", note:"原文",
+    }});
+    assert.equal(res.status,200);
+    old.push(res.data);
+  }
+  await server.upgradeMigrations({restoreCopy:true,targetMigrationNames:all});
+  for (let run=0;run<2;run++) {
+    inspectSchema(server.dataDirectory());
+    for (const original of old) {
+      const {data:current} = await server.request(records+"/"+original.id,{token:server.superToken});
+      for(const key of Object.keys(original)) assert.deepEqual(current[key],original[key],key);
+      assert.deepEqual([current.revision,current.loginRevision],[1,1]);
+      assert.deepEqual(current.fieldSources,{account:"off",assignmentId:"off",letterId:"off",theme:"cloud",title:"cloud",note:"cloud",to:"cloud",meta:"off",cta:"off"});
+      const view=await server.request(root+"/invitations/"+current.code);
+      assert.equal(view.status,current.status==="active"?200:404);
+    }
+    if (!run) await server.restart();
+  }
 });

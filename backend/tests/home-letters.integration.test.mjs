@@ -86,7 +86,10 @@ test("首页信三项前向迁移保留旧视频静音和邀请记录，不改�
   const index = () => sqlite(server.dataDirectory(), (db) => db.prepare(
     "SELECT sql FROM sqlite_master WHERE name='idx_game_push_deliveries_event'").get().sql);
   const before = index();
-  const card = ok(await server.request(root + "/admin/invitations", { token: server.adminToken, method: "POST", body: { theme: "aurora" } }));
+  // This fixture intentionally stops before invitation configuration is introduced.
+  const card = ok(await server.request("/api/collections/game_invitations/records", {
+    token: server.superToken, method: "POST", body: { code: "prior_card", status: "active", theme: "aurora" }
+  }));
   sqlite(server.dataDirectory(), (db) => {
     db.prepare("INSERT INTO game_push_deliveries(id, kind, status) VALUES (?, 'inbox', 'discarded')")
       .run("oldpush00000000");
@@ -161,8 +164,9 @@ print(json.dumps(result))
   assert.deepEqual(evidence.preservedDeliveryRows, { game_home_letters: 2, game_invitations: 1, game_push_deliveries: 1 });
   assert.equal(index(), before);
   assert.equal((await list()).supportsDelivery, true);
-  const invitation = ok(await server.request(root + "/invitations/" + card.code));
-  assert.equal(invitation.letterId, "");
+  const invitation = ok(await server.request("/api/collections/game_invitations/records/" + card.id, { token: server.superToken }));
+  assert.equal(invitation.homeLetter, "");
+  assert.equal(invitation.code, card.code);
   sqlite(server.dataDirectory(), (db) => {
     const records = db.prepare("SELECT * FROM game_home_letters ORDER BY template").all();
     assert.deepEqual(records.map((row) => [row.deliveryScope, row.triggerMode, row.bgmUrl, row.bgmLoop, row.heroMuted]),

@@ -154,6 +154,13 @@ GET /api/files/game_players/{recordId}/{avatarFilename}?token={fileToken}
 ```json
 {
   "code": "AbCd1234Ef",
+  "revision": 4,
+  "loginRevision": 2,
+  "fieldSources": {
+    "account": "cloud", "assignmentId": "cloud", "letterId": "cloud",
+    "theme": "cloud", "to": "cloud", "title": "cloud",
+    "note": "cloud", "meta": "cloud", "cta": "cloud"
+  },
   "theme": "aurora",
   "to": "星旅人",
   "title": "赴星之约邀请函",
@@ -169,8 +176,10 @@ GET /api/files/game_players/{recordId}/{avatarFilename}?token={fileToken}
 字段说明：
 
 - `theme`：`"aurora" | "letter" | "frost"`。
-- `account`：仅在关联玩家存在且 `status = "active"` 时返回小写账号，否则为空字符串 `""`。
-- `assignmentId`：仅在关联任务未取消、所属场次为 `published`，且归属一致时返回任务 ID，否则为空字符串 `""`。
+- `fieldSources` 给出全部九项来源。cloud 使用当前有效值，off 采用默认值，link 使用链接所带值。固定账号、任务和信件必须与非空有效值一致。有效值为空时跳过，禁止回退到旧值。
+- `revision` 和 `loginRevision` 为正整数。仅后者与卡内版本一致且账号有效时才能预填本地密码。旧版含密短码缺版本时舍弃密码。
+- `account` 只在启用预填、关联玩家有效且固定账号未变更时返回小写账号，否则为空串。
+- `assignmentId`：仅在关联任务未取消、所属场次为 `published`，归属一致且尚未到期或已经完成时返回任务 ID，否则为空字符串 `""`。
 - 仅在关联信件已发布时返回 `letterId`，其余情况为空串。上面的标题、寄语等文案来自邀请函。读取信件正文、标题、媒体或音频须登录并访问单封信接口。匿名解析不携带登录凭据。
 - 云端直达链接为 `/nfc/invite?v=1&code=<code>`，网页短链仍用 `/invite?id=<code>`。App 以本次解析得到的账号、任务及信件为准，改绑后无需重写卡片。
 - 邀请函不存在、已停用（`disabled`）或短码格式无效时统一返回 `404 INVITATION_NOT_FOUND`。

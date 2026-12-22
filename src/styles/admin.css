@@ -1438,3 +1438,20 @@ select {
   min-height: 180px;
   color: var(--admin-muted);
 }
+
+.admin-invite-sources {
+  margin-block: 12px 20px;
+  padding: 12px;
+  border: 1px solid var(--ant-color-border-secondary, currentColor);
+  border-radius: 8px;
+}
+.admin-invite-sources summary { cursor: pointer; font-weight: 600; }
+.admin-invite-sources > div {
+  display: grid;
+  grid-template-columns: minmax(70px, 1fr) minmax(130px, 1.4fr);
+  align-items: center;
+  gap: 8px;
+  margin-block: 8px;
+}
+.admin-invite-changes { overflow-wrap: anywhere; max-height: 52vh; overflow-y: auto; }
+.admin-invite-search { width: min(100%, 420px); }

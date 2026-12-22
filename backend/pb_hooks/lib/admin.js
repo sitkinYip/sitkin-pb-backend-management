@@ -178,6 +178,8 @@ function handleInvitations(e, segments) {
   const method = e.request.method;
   const [id] = segments;
   if (!segments.length && method === "GET") return invitations.list(e);
+  if (segments.length === 1 && id && method === "GET")
+    return invitations.detail(e.app, id);
   if (segments.length === 1 && id && method === "DELETE")
     return invitations.remove(e, id);
   if (

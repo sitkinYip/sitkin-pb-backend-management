@@ -46,6 +46,8 @@ const letters = [
   { id: "letter-old", title: "过期信件", status: "archived", audienceType: "all" },
 ];
 const invitation = (overrides = {}) => ({
+  revision:1,loginRevision:1,name:"",fixedAccount:"",issues:[],homeLetter:"",
+  fieldSources:Object.fromEntries(["account","assignmentId","letterId","theme","to","title","note","meta","cta"].map(key=>[key,"cloud"])),
   id: "invite_alpha",
   code: "NFc-Alpha1",
   player: "alpha",
@@ -166,7 +168,8 @@ beforeEach(async (t) => {
   });
   writeInvitation = (values, path) => {
     const previous = invitations.find((row) => invitationApi + "/" + row.id === path);
-    const saved = invitation({ ...previous, ...values });
+    const saved = invitation({ ...previous, ...values,revision:(previous?.revision??0)+1,
+      fieldSources:{...invitation().fieldSources,...previous?.fieldSources,...values.fieldSources} });
     saved.homeLetterTitle = letters.find((row) => row.id === saved.homeLetter)?.title ?? "";
     invitations = [saved, ...invitations.filter((row) => row.id !== saved.id)];
     return response(saved);
@@ -175,6 +178,8 @@ beforeEach(async (t) => {
     calls.push([url, init.method, init.body]);
     if (url === api + "/api/questions/v1/admin/home-letters" && init.method === "GET")
       return readLetters();
+    if (url.startsWith(invitationApi + "/") && init.method==="GET")
+      return response(invitations.find(row=>url===invitationApi+"/"+row.id));
     if (url.startsWith(invitationApi + "?player=") && init.method === "GET")
       return readInvitations(new URL(url).searchParams.get("player"));
     if (
@@ -296,6 +301,7 @@ function checkQr(uri) {
 
 test("P07 the decoded local QR, displayed link and explicit clipboard copy match byte for byte", async () => {
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   assert.match(drawer().textContent, /demo_alpha/);
   assert.match(drawer().textContent, /测试玩家 alpha/);
   assert.equal(password().type, "password");
@@ -315,6 +321,7 @@ test("P07 the decoded local QR, displayed link and explicit clipboard copy match
 test("P07/P08 players without assignments can use account, prefilled or launch-only cards", async () => {
   readAssignments = () => response({ items: [] });
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   checkDefaults();
   assert.match(drawer().textContent, /此玩家还没有派发记录/);
   assert.match(drawer().textContent, /留空则由玩家自行输入密码/);
@@ -340,6 +347,7 @@ test("P07/P08 players without assignments can use account, prefilled or launch-o
 
 test("P07/P08 a selected assignment can be used with an account or on its own", async () => {
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   await click(radio("A_1"));
   await click(button("生成链接"));
   checkCard(
@@ -354,8 +362,10 @@ test("P07/P08 a selected assignment can be used with an account or on its own", 
 
 test("P08 editing, previewing again, copying and clipboard failure cause no extra requests or persistence", async (t) => {
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   const expected = [
     [api + "/api/questions/v1/admin/catalog", "GET", undefined],
+    [invitationApi + "?player=alpha", "GET", undefined],
     [api + "/api/questions/v1/admin/assignments", "GET", undefined],
     [api + "/api/questions/v1/admin/home-letters", "GET", undefined],
   ];
@@ -410,6 +420,7 @@ test("P09 close, direct player switch, administrator logout and page unmount des
   );
   assert.equal(document.getElementById("player-action_password"), null);
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   checkDefaults();
   await generate("A_1");
   await click(document.querySelector('[aria-label="显示临时密码"]'));
@@ -417,11 +428,13 @@ test("P09 close, direct player switch, administrator logout and page unmount des
   assert.equal(drawer(), null);
   assert.equal(document.activeElement, playerButton("alpha"));
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   checkDefaults();
   await generate("A_2");
   await click(includeAccount());
   await click(button("生成链接"));
   await click(playerButton("bravo"));
+  await click(radio("offline"));
   checkDefaults();
   assert.equal(radio("A_2"), undefined);
   await generate("B_1");
@@ -437,12 +450,14 @@ test("P09 close, direct player switch, administrator logout and page unmount des
     }),
   );
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   checkDefaults();
   await generate("A_1");
   await act(() => root.unmount());
   assert.equal(drawer(), null);
   await mount({ strict: true });
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   checkDefaults();
   await click(button("生成链接"));
   checkCard({ account: "demo_alpha" }, "玩家账号（不含密码）");
@@ -452,11 +467,13 @@ test("P08/P09 assignments are player-scoped; failed, empty and late reads cannot
   const pending = Promise.withResolvers();
   readAssignments = () => pending.promise;
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   assert.match(drawer().textContent, /正在加载/);
   await click(button("生成链接"));
   checkCard({ account: "demo_alpha" }, "玩家账号（不含密码）");
   readAssignments = () => response({ error: { message: secret } }, 503);
   await click(playerButton("bravo"));
+  await click(radio("offline"));
   assert.match(drawer().textContent, /加载失败/);
   assert.ok(!drawer().textContent.includes(secret));
   await fill(secret);
@@ -491,7 +508,7 @@ test("P08 withdrawn, offline, unpublished and expired unfinished assignments sho
     response({
       items: [
         task("cancelled", "alpha", { status: "cancelled" }),
-        task("offline", "alpha", { sessionStatus: "archived" }),
+        task("offline-task", "alpha", { sessionStatus: "archived" }),
         task("draft", "alpha", { sessionStatus: "draft" }),
         task("expired", "alpha", { endsAt: "2000-01-01T00:00:00Z" }),
         task("completed", "alpha", { status: "completed" }),
@@ -500,9 +517,10 @@ test("P08 withdrawn, offline, unpublished and expired unfinished assignments sho
       ],
     });
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   for (const [id, reason] of [
     ["cancelled", "已撤回"],
-    ["offline", "已下线"],
+    ["offline-task", "已下线"],
     ["draft", "未发布"],
     ["expired", "已过期"],
   ]) {
@@ -532,6 +550,7 @@ test("P08 a selected assignment that expires before generation is rejected until
     items: [task("ending", "alpha", { endsAt: new Date(deadline).toISOString() })],
   });
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   await click(radio("ending"));
   t.mock.method(Date, "now", () => deadline);
   await click(button("生成链接"));
@@ -545,6 +564,7 @@ test("P08 a selected assignment that expires before generation is rejected until
 
 test("P06/P08 pasting a line break clears the old preview instead of silently changing the password", async () => {
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   await generate("A_1");
   const clipboardData = new window.DataTransfer();
   clipboardData.setData("text", "Demo\nPassword2026");
@@ -564,6 +584,7 @@ test("P09 a late 401 for the previous administrator cannot close the next admini
   const pending = Promise.withResolvers();
   readAssignments = () => pending.promise;
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   await fill(secret);
   await act(() =>
     pb.authStore.save("other-token", {
@@ -574,6 +595,7 @@ test("P09 a late 401 for the previous administrator cannot close the next admini
   assert.equal(drawer(), null);
   readAssignments = () => response({ items: tasks });
   await click(playerButton("bravo"));
+  await click(radio("offline"));
   checkDefaults();
   await act(async () => pending.resolve(response({}, 401)));
   assert.equal(pb.authStore.token, "other-token");
@@ -584,6 +606,7 @@ test("P09 a late 401 for the previous administrator cannot close the next admini
 
 test("custom themes, nickname, multiline copy and passwordless previews follow the generated link", async () => {
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   checkDefaults();
   await openOffline();
   assert.ok(radio("aurora").checked);
@@ -624,6 +647,7 @@ test("custom themes, nickname, multiline copy and passwordless previews follow t
 
 test("protected custom invitations only expose copy and local QR, with zero generation requests or storage writes", async (t) => {
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   const location = window.location.href;
   const storage = t.mock.method(window.Storage.prototype, "setItem");
   const open = t.mock.method(window, "open", () => {});
@@ -652,8 +676,12 @@ test("protected custom invitations only expose copy and local QR, with zero gene
   assert.equal(password().value, "");
   assert.ok(password().disabled);
   await click(button("生成链接"));
-  assert.equal(link().value, "https://starward.sitkin.top/invite?theme=aurora&assignmentId=A_2");
+  assert.equal(parseCustomInviteUrl(link().value).to,players[0].displayName);
+  assert.equal(parseCustomInviteUrl(link().value).assignmentId,"A_2");
+  assert.equal(parseCustomInviteUrl(link().value).account,"");
   assert.equal(preview().href, link().value);
+  await fill("",inviteField("to"));
+  assert.equal(preview(),null);
   await click(radio(""));
   await click(button("生成链接"));
   assert.equal(link().value, "https://starward.sitkin.top/invite?theme=aurora");
@@ -662,15 +690,15 @@ test("protected custom invitations only expose copy and local QR, with zero gene
   assert.equal(storage.mock.callCount(), 0);
   assert.deepEqual(calls, [
     [api + "/api/questions/v1/admin/catalog", "GET", undefined],
+    [invitationApi + "?player=alpha", "GET", undefined],
     [api + "/api/questions/v1/admin/assignments", "GET", undefined],
     [api + "/api/questions/v1/admin/home-letters", "GET", undefined],
-    [invitationApi + "?player=alpha", "GET", undefined],
-    [invitationApi + "?player=alpha", "GET", undefined],
   ]);
 });
 
 test("capacity advice starts above 480 UTF-8 bytes, and validation removes stale links and QR", async () => {
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   await openOffline();
   await click(includeAccount());
   const note = "星".repeat(47) + "A".repeat(4);
@@ -715,22 +743,27 @@ test("close, player switch, logout and unmount discard every custom field, passw
     assert.equal(preview(), null);
   }
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   await enterInvitation("A_1");
   await click(button("关闭"));
   assert.equal(drawer(), null);
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   await enterInvitation("A_2");
   await click(playerButton("bravo"));
+  await click(radio("offline"));
   await enterInvitation("B_1");
   await act(() => pb.authStore.clear());
   assert.equal(drawer(), null);
   await act(() => pb.authStore.save("next-token", { id: "next-admin", collectionName: "game_admins" }));
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   await enterInvitation("A_1");
   await act(() => root.unmount());
   assert.equal(drawer(), null);
   await mount({ strict: true });
   await click(playerButton("bravo"));
+  await click(radio("offline"));
   checkDefaults();
   await openOffline();
   await click(button("生成链接"));
@@ -758,6 +791,7 @@ async function selectLetter(name) {
 test("直达应用可单独指定首页信，清空选择立即移除旧预览，制卡和复制无需请求", async () => {
   readAssignments = () => response({ items: [] });
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   const before = calls.length;
   await click(includeAccount());
   await selectLetter("星河入场");
@@ -776,6 +810,7 @@ test("直达应用可单独指定首页信，清空选择立即移除旧预览�
 
 test("离线邀请函与直达卡可同时指定信和任务，切换到短链不带入静态目标", async () => {
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   await openOffline();
   const before = calls.length;
   await click(radio("letter"));
@@ -796,9 +831,10 @@ test("离线邀请函与直达卡可同时指定信和任务，切换到短链�
   checkCard({ account: "demo_alpha", assignmentId: "A_2", letterId: "letter-one" }, "玩家账号、目标场次、首页信（不含密码）");
   assert.equal(calls.length, before);
   await click(radio("custom"));
+  await click(radio("short"));
   await click(button("保存并生成链接"));
   assert.equal(link().value, "https://starward.sitkin.top/invite?id=NFc-Alpha1");
-  assert.ok(!Object.hasOwn(writes()[0][2], "homeLetter"));
+  assert.equal(writes()[0][2].homeLetter,"");
 });
 
 test("短码绑定的草稿不会写入两种离线链接", async () => {
@@ -806,13 +842,14 @@ test("短码绑定的草稿不会写入两种离线链接", async () => {
   await click(playerButton("alpha"));
   await click(radio("custom"));
   await click(button("编辑"));
-  assert.match(drawer().querySelector(".ant-select-selection-item").textContent, /专属邀请/);
+  assert.match(drawer().textContent, /专属邀请/);
   await click(radio("offline"));
   await click(button("生成链接"));
   assert.equal(parseCustomInviteUrl(link().value).letterId, "");
-  await click(radio("cloud"));
+  await click(radio("short"));
   await click(button("编辑"));
   await click(radio("direct"));
+  await click(radio("offline"));
   await click(button("生成链接"));
   checkCard({ account: "demo_alpha" }, "玩家账号（不含密码）");
   assert.deepEqual(writes(), []);
@@ -821,6 +858,7 @@ test("短码绑定的草稿不会写入两种离线链接", async () => {
 test("首页信读取失败可继续制卡并重试，旧后端不提供指定信件选项", async () => {
   readLetters = () => response({}, 503);
   await click(playerButton("alpha"));
+  await click(radio("offline"));
   assert.ok(inviteField("letterId").disabled);
   await click(button("生成链接"));
   checkCard({ account: "demo_alpha" }, "玩家账号（不含密码）");
@@ -831,6 +869,7 @@ test("首页信读取失败可继续制卡并重试，旧后端不提供指定�
   await click(button("关闭"));
   readLetters = () => response({ items: letters });
   await click(playerButton("bravo"));
+  await click(radio("offline"));
   assert.equal(inviteField("letterId"), null);
   await openOffline();
   assert.equal(inviteField("letterId"), null);
@@ -841,7 +880,7 @@ test("首页信读取失败可继续制卡并重试，旧后端不提供指定�
 
 test("云端短码制卡仅写入短码，原卡可在后台改绑", async () => {
   await click(playerButton("alpha"));
-  await click(radio("cloud"));
+  assert.ok(radio("short").checked);
   await selectLetter("星河入场");
   await click(radio("A_1"));
   await click(button("保存并生成链接"));
@@ -853,7 +892,8 @@ test("云端短码制卡仅写入短码，原卡可在后台改绑", async () =>
   checkQr(uri);
   await click(button("编辑"));
   await selectLetter("专属邀请");
-  await click(button("保存并生成链接"));
+  await click(button("保存原短链"));
+  await click(button("确认保存"));
   assert.equal(writes()[1][1], "PATCH");
   assert.equal(writes()[1][2].homeLetter, "letter-two");
   assert.equal(link().value, uri);
@@ -870,10 +910,7 @@ test("short invitation creates a card by default and keeps a temporary password 
   await click(radio("A_1"));
   await fill("  小星  ", inviteField("to"));
   await fill("上行\n下行", inviteField("note"));
-  await click(button("保存并生成链接"));
-  await expectFieldError("note", /控制字符/);
-  assert.deepEqual(writes(), []);
-  await fill("专属寄语", inviteField("note"));
+  assert.equal(inviteField("note").value,"上行\n下行");
   await fill(secret);
   await fill("临时密码" + secret, inviteField("title"));
   await click(button("保存并生成链接"));
@@ -882,14 +919,15 @@ test("short invitation creates a card by default and keeps a temporary password 
   await fill("本地制卡", inviteField("title"));
   await click(button("保存并生成链接"));
   const uri = link().value;
-  assert.deepEqual(parseShortInviteUrl(uri), { code: "NFc-Alpha1", initialPassword: secret });
+  assert.deepEqual(parseShortInviteUrl(uri), { code: "NFc-Alpha1", initialPassword: secret,loginRevision:1 });
   assert.match(drawer().textContent, /邀请函已保存/);
   assert.match(drawer().textContent, /短链邀请函 · 晨雾冰晶/);
   assert.match(drawer().textContent, new RegExp(`占 ${Buffer.byteLength(uri)} 个 UTF-8 字节`));
   assert.equal(preview(), null);
   assert.equal(storage.mock.callCount(), 0);
   assert.deepEqual(writes(), [[invitationApi, "POST", {
-    theme: "frost", recipient: "小星", title: "本地制卡", note: "专属寄语",
+    requestId:writes()[0][2].requestId,fieldSources:invitation().fieldSources,homeLetter:"",name:"",
+    theme: "frost", recipient: "小星", title: "本地制卡", note: "上行\n下行",
     meta: "", cta: "", player: "alpha", assignment: "A_1",
   }]]);
   checkQr(uri);
@@ -923,7 +961,8 @@ test("existing short cards can be selected, edited, stopped and restored without
   assert.equal(inviteField("title").value, "旧标题");
   assert.ok(radio("A_2").checked);
   await fill("新标题", inviteField("title"));
-  await click(button("保存并生成链接"));
+  await click(button("保存原短链"));
+  await click(button("确认保存"));
   assert.equal(link().value, uri);
   assert.equal(writes()[0][0], invitationApi + "/invite_alpha");
   assert.equal(writes()[0][1], "PATCH");
@@ -934,15 +973,17 @@ test("existing short cards can be selected, edited, stopped and restored without
       (b) => b.textContent.replace(/\s/g, "") === label,
     );
   await click(cardButton("停用"));
+  await click(button("确认操作"));
   assert.equal(link(), null);
   assert.ok(cardButton("选用生成").disabled);
-  assert.ok(button("保存邀请函"));
+  assert.ok(button("保存原短链"));
   assert.match(drawer().textContent, /邀请函已停用/);
   await click(cardButton("启用"));
+  await click(button("确认操作"));
   assert.ok(!cardButton("选用生成").disabled);
   await click(cardButton("选用生成"));
   assert.equal(link().value, uri);
-  assert.deepEqual(writes().slice(1).map(([, method, body]) => [method, body]), [
+  assert.deepEqual(writes().slice(1).map(([, method, body]) => [method, {status:body.status}]), [
     ["PATCH", { status: "disabled" }], ["PATCH", { status: "active" }],
   ]);
   await click(button("新建邀请函"));
@@ -975,7 +1016,8 @@ test("an invitation conflict preserves the draft and close requires an explicit 
   await click(radio("custom"));
   await click(button("编辑"));
   await fill("本地修改", inviteField("title"));
-  await click(button("保存并生成链接"));
+  await click(button("保存原短链"));
+  await click(button("确认保存"));
   assert.equal(link(), null);
   assert.match(drawer().textContent, /当前表单已保留/);
   await click(button("刷新邀请函"));
@@ -1010,7 +1052,71 @@ test("a delayed short-link save locks the drawer and drops its result after an a
   assert.equal(password().value, "");
   assert.equal(link(), null);
   assert.deepEqual(writes(), [[invitationApi, "POST", {
+    requestId:writes()[0][2].requestId,fieldSources:invitation().fieldSources,homeLetter:"",name:"",
     theme: "aurora", recipient: "", title: "", note: "", meta: "", cta: "",
     player: "alpha", assignment: "",
   }]]);
+});
+
+test("直达编辑只提交目标变化，切换首跳保留网页草稿，另存前清除密码",async()=>{
+  invitations=[invitation({title:"已发网页标题",recipient:"已有称呼",theme:"frost",note:"保留寄语",revision:8})];
+  await click(playerButton("alpha"));
+  assert.ok(radio("direct").checked && radio("short").checked);
+  await click(button("编辑"));
+  assert.equal(inviteField("title"),null);
+  await click(radio("A_2"));
+  await click(button("保存原短链"));
+  await click(button("确认保存"));
+  const patch=writes()[0][2];
+  assert.deepEqual(Object.keys(patch).sort(),["assignment","expectedVersion","requestId"]);
+  assert.equal(patch.expectedVersion,8);
+  assert.equal(patch.assignment,"A_2");
+  assert.equal(invitations[0].note,"保留寄语");
+  await click(radio("custom"));
+  assert.equal(inviteField("title").value,"已发网页标题");
+  await fill("自定义网页标题",inviteField("title"));
+  await click(radio("direct"));
+  await click(radio("custom"));
+  assert.equal(inviteField("title").value,"自定义网页标题");
+  await fill(secret);
+  await click(button("另存为新短链"));
+  assert.equal(password().value,"");
+  await click(button("另存为新短链"));
+  assert.equal(writes()[1][1],"POST");
+  assert.equal(writes()[1][2].title,"自定义网页标题");
+  assert.ok(!JSON.stringify(writes()).includes(secret));
+});
+
+test("不确定的新建重试保留相同请求标识，账号预填与管理归属独立",async()=>{
+  const save=writeInvitation;
+  let first=true;
+  writeInvitation=(body,path)=>{
+    if(first){first=false;throw new TypeError("interrupted");}
+    return save(body,path);
+  };
+  await click(playerButton("alpha"));
+  await fill(secret);
+  const prefill=drawer().querySelector('input[type="checkbox"]');
+  await click(prefill);
+  assert.equal(password().value,"");
+  assert.equal(password().disabled,true);
+  await click(button("保存并生成链接"));
+  assert.match(drawer().textContent,/结果未确认/);
+  await click(button("保存并生成链接"));
+  const [firstWrite,secondWrite]=writes();
+  assert.deepEqual(firstWrite,secondWrite);
+  assert.ok(firstWrite[2].requestId);
+  assert.equal(firstWrite[2].player,"alpha");
+  assert.equal(firstWrite[2].fieldSources.account,"off");
+  assert.ok(!JSON.stringify(firstWrite).includes(secret));
+  assert.equal(link().value,"https://starward.sitkin.top/nfc/invite?v=1&code=NFc-Alpha1");
+});
+
+test("长固定文案必须在写库前校验两个入口，云端文案不占用卡片空间",async()=>{
+  const {configuration,initialSources}=await vite.ssrLoadModule("/src/game/invitation-config.ts");
+  const text={mode:"direct",theme:"letter",note:"星".repeat(160),meta:"星".repeat(48),title:"星".repeat(40)};
+  const fixed={...initialSources(true),note:"link",title:"link",meta:"link"};
+  assert.throws(()=>configuration(text,players[0],fixed),/2048/);
+  assert.equal(configuration(text,players[0],initialSources(true)).note,text.note);
+  assert.deepEqual(writes(),[]);
 });

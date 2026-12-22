@@ -6,7 +6,7 @@ import {
   CUSTOM_INVITE_THEMES,
   buildCustomInviteUrl,
   buildNfcEntryUrl,
-  buildShortInviteUrl,
+  buildShortInviteUrl, buildCloudInviteUrl, readControlledInvite,
   parseCustomInviteUrl,
   parseNfcEntryUrl,
   parseShortInviteUrl,
@@ -404,12 +404,13 @@ test("short links use only the code and optional local password", () => {
   assert.equal(utf8ByteLength(url), 48);
   assert.deepEqual(parseShortInviteUrl(url), { code, initialPassword: "" });
   const initialPassword = " Nfc+&=%#2026星 ";
-  const protectedUrl = buildShortInviteUrl({ code, initialPassword });
-  assert.equal(protectedUrl, url + "&initialPassword=" + encodeURIComponent(initialPassword));
-  assert.deepEqual(parseShortInviteUrl(protectedUrl), { code, initialPassword });
+  assert.throws(()=>buildShortInviteUrl({ code, initialPassword }),/绑定版本/);
+  const protectedUrl = buildShortInviteUrl({ code, initialPassword, loginRevision:3 });
+  assert.equal(protectedUrl, url + "&initialPassword=" + encodeURIComponent(initialPassword)+"&loginRevision=3");
+  assert.deepEqual(parseShortInviteUrl(protectedUrl), { code, initialPassword, loginRevision:3 });
   assert.deepEqual(
     parseShortInviteUrl(webRoot + "?initialPassword=Demo+Pass2026&id=" + code),
-    { code, initialPassword: "Demo+Pass2026" },
+    { code, initialPassword: "" },
   );
   const alternate = resolveNfcInviteOrigin("https://starward.sitkin.cn/");
   const alternateUrl = buildShortInviteUrl({ code }, alternate);
@@ -436,8 +437,8 @@ test("short links reject invalid codes, ambiguous parameters and passwords witho
     webRoot + "?initialPassword=" + encoded,
     webRoot + "?id=ABCDEF&id=abcdef" + protectedSuffix,
     webRoot + "?id=ABCDEF" + protectedSuffix + protectedSuffix,
-    webRoot + "?id=ABCDEF&account=demo" + protectedSuffix,
-    webRoot + "?id=ABCDEF&letterId=a" + protectedSuffix,
+    webRoot + "?id=ABCDEF&account=demo%2F" + protectedSuffix,
+    webRoot + "?id=ABCDEF&letterId=a&letterId=b" + protectedSuffix,
     webRoot + "?id=ABCDEF&initialPassword=",
     webRoot + "?id=ABCDEF&initialPassword=%ED%A0%80",
     webRoot + "?id=ABCDEF&initialPassword=DemoPassword%0A",
@@ -448,4 +449,19 @@ test("short links reject invalid codes, ambiguous parameters and passwords witho
   for (const initialPassword of ["too-short", "Password\u0085Demo", "Password\ud800Demo", "星".repeat(25), null]) {
     rejectsWithoutEcho(() => buildShortInviteUrl({ code: "ABCDEF", initialPassword }), initialPassword);
   }
+});
+
+test("fixed fields round trip between both entry paths and import never retains secrets",()=>{
+  const shared={code:"Fixed_1",account:"abc",letterId:"A",assignmentId:"T",initialPassword:"Demo+Pass2026",loginRevision:7};
+  const direct=buildCloudInviteUrl(shared);
+  const full={...shared,note:"甲\n乙",theme:"letter"};
+  const web=buildShortInviteUrl(full);
+  assert.deepEqual(parseShortInviteUrl(direct),shared);
+  assert.deepEqual(parseShortInviteUrl(web),full);
+  assert.deepEqual(readControlledInvite(web),{code:"Fixed_1",web:true});
+  assert.deepEqual(readControlledInvite(direct),{code:"Fixed_1",web:false});
+  const imported=readControlledInvite(buildCustomInviteUrl(full));
+  assert.equal(imported.copy.letterId,"A");
+  assert.equal(imported.copy.initialPassword,undefined);
+  assert.throws(()=>readControlledInvite(web.replace("starward.sitkin.top","outside.example")));
 });

@@ -278,8 +278,12 @@
 
 ### GET `/api/questions/v1/admin/invitations` — 列出短链邀请函
 
-- **查询参数**：可选 `player`（玩家 ID，仅允许 `[A-Za-z0-9_-]`，按玩家筛选）。
-- **响应（`AdminInvitationList`）** 按 `-updated,-id` 返回 `{ "invitations": AdminInvitationItem[] }`，关联带出 `playerAccount`、`playerNickname`、`sessionTitle`、`homeLetter` 与 `homeLetterTitle`。
+- 可按 `player`、`status`、精确 `code` 和 `q`（管理名、玩家账号、昵称或完整短码）筛选。page 从 1 开始，perPage 默认 30，上限 100。查询不要传完整 URI。
+- `AdminInvitationList` 返回 page、perPage、total 和按更新时间、ID 倒序的 invitations。未关联玩家的短链也会列出。
+
+### GET `/api/questions/v1/admin/invitations/{id}` — 查看邀请配置
+
+按内部记录 ID 读取最新 `AdminInvitationItem`。返回名称、原码、状态、玩家和目标关系、展示文案、来源、固定账号、两个版本及 issues 失效说明。仅供运营管理员和业务超级管理员读取，不缓存。
 
 ### POST `/api/questions/v1/admin/invitations` — 创建短链邀请函
 
@@ -287,26 +291,30 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
+| `requestId` | `string` | 是 | 同一请求重试复用，最长 100 字符 |
+| `name` | `string` | 否 | 管理名称，最多 64 字符 |
+| `fieldSources` | `object` | 否 | 只接受公开 DTO 的九个键和 cloud、link、off。创建默认云端，未关联玩家时账号默认关闭。关闭清除相应值，账号关闭保留管理归属 |
 | `theme` | `"aurora" \| "letter" \| "frost"` | 是 | 邀请函风格 |
 | `status` | `"active" \| "disabled"` | 否 | 默认 `active` |
 | `recipient` / `to` | `string` | 否 | 受邀人称呼（≤ 32 字符） |
 | `title` | `string` | 否 | 主标题（≤ 40 字符） |
-| `note` | `string` | 否 | 专属寄语（≤ 160 字符） |
+| `note` | `string` | 否 | 专属寄语（≤ 160 字符，换行规范为 LF） |
 | `meta` | `string` | 否 | 时间/地点/落款（≤ 48 字符） |
 | `cta` | `string` | 否 | 按钮文案（≤ 18 字符） |
 | `player` | `string` | 否 | 关联玩家 ID |
 | `assignment` | `string` | 否 | 关联任务 ID（须未取消、场次为 `published`，且归属一致） |
-| `homeLetter` | `string` | 否 | 首页信 ID，允许草稿，禁止已归档。指定玩家须在信件受众范围内。 |
+| `homeLetter` | `string` | 否 | 首页信 ID，云端允许草稿，写入链接须已发布。禁止已归档。指定玩家须在信件受众范围内。 |
 
 - 服务端自动生成 10 位唯一短码 `code` 并写入审计。
 - **响应**：返回新建的 `AdminInvitationItem`。
 
 ### PATCH `/api/questions/v1/admin/invitations/{id}` — 编辑短链邀请函
 
-- **请求体（`AdminInvitationPatchInput`）**：至少提交一个可修改字段。缺省字段保留原值；传 `""` 可清空可选文案或关系，`null` 无效。
+- `AdminInvitationPatchInput` 要求 requestId 和 expectedVersion，另提交至少一个变更。未提交的字段及来源保留，传空串可清除非固定值。code 不可改，禁止提交密码。成功递增 revision。账号来源变化、换绑或显式 revokeLogin 为 true 时同时递增 loginRevision。账号改名和停用同样作废旧预填。
+- 版本冲突返回 409 VERSION_CONFLICT。相同管理员同操作同请求标识重试复用原结果引用，不同内容返回 409 IDEMPOTENCY_CONFLICT。
 - **响应**：返回更新后的 `AdminInvitationItem`。
 
 ### DELETE `/api/questions/v1/admin/invitations/{id}` — 删除短链邀请函
 
-- **规则**：不接受请求体，删除记录并写入 `delete_invitation` 审计。
+- **规则**：不接受请求体，删除后永久保留退役码并写入 `delete_invitation` 审计。日常应使用停用。
 - **响应**：`{ "id": "<invitationId>" }`。

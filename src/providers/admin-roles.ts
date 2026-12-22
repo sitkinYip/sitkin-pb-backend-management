@@ -14,6 +14,7 @@ export function isAdminRole(value: unknown): value is AdminRole {
 
 export function canOpenAdminPage(role: SessionRole, path: string) {
   if (!role) return false;
+  if (path === "/invitations") return role === "operator" || role === "superadmin" || role === "legacy";
   if (path === "/admin-accounts") return role === "superadmin";
   if (role === "auditor") return ["/audit", "/profile", "/home-letters", "/api-docs"].includes(path);
   return true;

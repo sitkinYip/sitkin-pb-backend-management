@@ -259,6 +259,7 @@ function Players({ catalog, refresh }: Props) {
         <NfcEntryDrawer
           key={nfcPlayer.id}
           player={nfcPlayer}
+          players={catalog.players}
           onClose={() => setNfcPlayerId(null)}
         />
       )}

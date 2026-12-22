@@ -1,5 +1,6 @@
 import {
   TeamOutlined,
+  LinkOutlined,
   ReadOutlined,
   CodeSandboxOutlined,
   AppstoreOutlined,
@@ -24,6 +25,7 @@ import { adminResources } from "../providers/admin-routing";
 
 const icons = [
   <TeamOutlined />,
+  <LinkOutlined />,
   <ReadOutlined />,
   <CodeSandboxOutlined />,
   <AppstoreOutlined />,

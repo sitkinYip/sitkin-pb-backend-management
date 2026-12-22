@@ -62,6 +62,8 @@ def check_qr(page, dialog, uri):
 
 def invitation(index):
     return {"id": f"invite-{index}", "code": f"Code{index:06}", "status": "active",
+            "revision":1,"loginRevision":1,"issues":[],"fixedAccount":"","name":"","homeLetter":"",
+            "fieldSources": {key:"cloud" for key in ("theme","to","title","note","meta","cta","account","letterId","assignmentId")},
             "theme": "aurora", "recipient": "", "title": "虚拟短链邀请函" * 5,
             "note": "", "meta": "", "cta": "", "player": PLAYER["id"],
             "assignment": "", "playerAccount": ACCOUNT, "playerNickname": PLAYER["displayName"],
@@ -100,13 +102,15 @@ def exercise(browser, width, height, theme):
             if old_backend:
                 return route.fulfill(status=404, json={})
             if req.method == "GET":
+                if "/invitations/" in path:
+                    return route.fulfill(json=next(row for row in short_rows if path.endswith("/"+row["id"])))
                 assert parse_qs(urlsplit(req.url).query) == {"player": [PLAYER["id"]]}
                 if short_list_error:
                     return route.fulfill(status=503, json={})
                 return route.fulfill(json={"invitations": short_rows})
             body = req.post_data_json
             assert set(body) <= {"theme", "recipient", "to", "title", "note", "meta", "cta",
-                                 "status", "player", "assignment"}
+                                 "status", "player", "assignment", "requestId", "expectedVersion", "fieldSources","homeLetter","name"}
             assert PASSWORD not in req.post_data
             short_writes.append((req.method, body))
             if req.method == "POST":
@@ -162,6 +166,11 @@ def exercise(browser, width, height, theme):
     include_account = dialog.get_by_role("checkbox", name="写入玩家账号")
     no_target = dialog.get_by_role("radio", name="不指定场次")
     targets = dialog.get_by_role("radiogroup", name="目标派发任务（可选）").get_by_role("radio")
+    expect(dialog.locator('input[value="short"]')).to_be_checked()
+    if first:
+        dialog.get_by_role("button", name="切换到纯参数离线链接").click()
+    else:
+        dialog.locator('input[value="offline"]').check()
     expect(include_account).to_be_checked()
     expect(no_target).to_be_checked()
     if first:
@@ -256,15 +265,9 @@ def exercise(browser, width, height, theme):
     expect(link).to_have_count(0)
     offline = dialog.locator('input[value="offline"]')
     short = dialog.locator('input[value="short"]')
-    expect(short).to_be_checked()
-    if first:
-        dialog.get_by_role("button", name="切换到纯参数离线链接").click()
-    else:
-        expect(dialog.get_by_text("Code000000", exact=True)).to_be_visible()
-        offline.check()
     expect(offline).to_be_checked()
     before_offline = request_count
-    expect(dialog.locator(".ant-select-selection-item")).to_have_text("不指定首页信")
+    expect(dialog.locator(".ant-select-selection-item")).to_contain_text(LETTER["title"])
     choose_letter("offline")
     dialog.get_by_role("button", name="填入玩家昵称").click()
     to = dialog.get_by_label("受邀人称呼（可选）", exact=True)
@@ -325,9 +328,9 @@ def exercise(browser, width, height, theme):
     save.click()
     expect(link).to_be_visible()
     secret_short_uri = link.input_value()
-    assert parse_qs(urlsplit(secret_short_uri).query) == {"id": ["Code000099"], "initialPassword": [PASSWORD]}
+    assert parse_qs(urlsplit(secret_short_uri).query) == {"id": ["Code000099"], "initialPassword": [PASSWORD], "loginRevision":["1"]}
     assert short_writes[0][0] == "POST"
-    assert "homeLetter" not in short_writes[0][1]
+    assert not short_writes[0][1]["homeLetter"]
     expect(dialog.get_by_role("link", name="新标签打开预览")).to_have_count(0)
     check_qr(page, dialog, secret_short_uri)
     field.fill("")
@@ -340,17 +343,20 @@ def exercise(browser, width, height, theme):
     page.screenshot(path=OUT / f"short-{width}x{height}-{theme}.png")
     dialog.get_by_role("button", name=re.compile(r"^编\s*辑$")).first.click()
     dialog.get_by_label("主标题（可选）", exact=True).fill("更新短链标题")
-    save.click()
+    dialog.get_by_role("button", name="保存原短链").click()
+    page.get_by_role("button",name="确认保存").click()
     expect(link).to_have_value(plain_short_uri)
     expect(dialog.get_by_text("更新短链标题", exact=True)).to_be_visible()
     assert [method for method, _ in short_writes] == ["POST", "PATCH"]
     if first:
         created = dialog.get_by_role("listitem").filter(has_text="Code000099")
         created.get_by_role("button", name=re.compile(r"^停\s*用$")).click()
+        page.get_by_role("button",name="确认操作").click()
         expect(created.get_by_text("已停用", exact=True)).to_be_visible()
         expect(created.get_by_role("button", name="选用生成")).to_be_disabled()
         expect(link).to_have_count(0)
         created.get_by_role("button", name=re.compile(r"^启\s*用$")).click()
+        page.get_by_role("button",name="确认操作").click()
         expect(created.get_by_text("已启用", exact=True)).to_be_visible()
         assert [body["status"] for _, body in short_writes[2:]] == ["disabled", "active"]
     assert page.url == BASE + "/players"
@@ -363,6 +369,8 @@ def exercise(browser, width, height, theme):
     expect(dialog).to_have_count(0)
     expect(trigger).to_be_focused()
     trigger.press("Enter")
+    expect(short).to_be_checked()
+    offline.check()
     expect(include_account).to_be_checked()
     expect(no_target).to_be_checked()
     expect(dialog.get_by_role("radio", name="直达应用")).to_be_checked()

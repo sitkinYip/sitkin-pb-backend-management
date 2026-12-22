@@ -222,8 +222,11 @@ test("全局自动信、定向邀请与旅途推送在读取及投递时复核�
   };
   const draft = await f.command(admin, { title: "内部标题", template: "immersive", triggerMode: "direct",
     deliveryScope: "global", audienceType: "selected", recipientIds: [a.id], bgmUrl: "https://example.test/audio", bgmLoop: false });
-  const invite = { theme: "aurora", homeLetter: draft.id };
+  const invite = { requestId: randomUUID(), theme: "aurora", homeLetter: draft.id };
   assert.equal((await f.call("/admin/invitations", server.adminToken, { ...invite, player: b.id })).status, 400);
+  assert.equal((await f.call("/admin/invitations", server.adminToken, {
+    ...invite, player:a.id, fieldSources:{letterId:"link"}
+  })).status,400);
   const card = ok(await f.call("/admin/invitations", server.adminToken, { ...invite, player: a.id }));
   assert.equal(card.homeLetterTitle, "内部标题");
   const resolve = async () => ok(await f.call("/invitations/" + card.code));

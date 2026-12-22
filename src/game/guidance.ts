@@ -346,6 +346,10 @@ export const pageGuides: Record<
   string,
   { description: string; steps: string[] }
 > = {
+  邀请链接: {
+    description: "直达应用和邀请函网页共用一个短码。修改云端配置后，原卡下次打开即生效。",
+    steps: ["用短码、名称或玩家查找已发链接。粘贴完整链接时只向后台发送短码。","另存新码可让两批卡独立运营。停用会影响原码的所有副本。","纯参数链接可在本地导入为新短链，导入会移除密码。"],
+  },
   题库: {
     description: "维护题面与答案，让每一道题都准确、清楚。",
     steps: [

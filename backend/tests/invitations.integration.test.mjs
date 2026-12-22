@@ -21,8 +21,12 @@ function fixture(server) {
     `/api/collections/${table}/records${id ? `/${id}` : ""}`,
     { token: superToken, method: id ? "PATCH" : "POST", body },
   );
-  const create = (body) => call(adminInvitations, "POST", body);
-  const patch = (id, body) => call(`${adminInvitations}/${id}`, "PATCH", body);
+  const create = (body) => call(adminInvitations, "POST", { requestId: randomUUID(), ...body });
+  const patch = async (id, body) => {
+    const path = adminInvitations + "/" + id;
+    const latest = await call(path);
+    return call(path, "PATCH", { requestId: randomUUID(), expectedVersion: latest.data.revision ?? 1, ...body });
+  };
   const remove = (id) => call(`${adminInvitations}/${id}`, "DELETE");
   const list = async (filter = "") =>
     ok(await call(adminInvitations + filter)).invitations;
@@ -76,6 +80,8 @@ test("real PocketBase: short invitation hooks, audit and restart persistence", {
   const otherAssignment = await assigned(otherPlayer, published);
   const draftAssignment = await assigned(player, draft);
   const cancelled = await assigned(player, published, "cancelled");
+  const expired = await assigned(player, await session("published", "过期任务"));
+  f.ok(await f.raw("game_assignments", { endsAt: "2020-01-01 00:00:00.000Z" }, expired.id));
   const baseInput = {
     theme: "aurora", recipient: "银河来客", title: "日落集合", note: "一路顺风 🌌",
     meta: "周末 · 观测站", cta: "出发", player: player.id, assignment: assignment.id,
@@ -86,7 +92,7 @@ test("real PocketBase: short invitation hooks, audit and restart persistence", {
 
   await t.test("all admin operations require an authorized business operator", async () => {
     const operations = [
-      [adminInvitations, "GET"],
+      [adminInvitations, "GET"], [adminInvitations + "/" + unknownId, "GET"],
       [adminInvitations, "POST", baseInput],
       [`${adminInvitations}/${unknownId}`, "PATCH", { status: "disabled" }],
       [`${adminInvitations}/${unknownId}`, "DELETE"],
@@ -113,7 +119,7 @@ test("real PocketBase: short invitation hooks, audit and restart persistence", {
     assert.ok([admin.id, admin.account].includes(invitation.createdBy));
     for (const value of [invitation.created, invitation.updated]) assert.ok(Number.isFinite(Date.parse(value)));
     expectedPublic = {
-      code: invitation.code, theme: baseInput.theme, to: baseInput.recipient,
+      code: invitation.code, revision: 1, loginRevision: 1, fieldSources: invitation.fieldSources, theme: baseInput.theme, to: baseInput.recipient,
       title: baseInput.title, note: baseInput.note, meta: baseInput.meta, cta: baseInput.cta,
       account: "invite_alpha", assignmentId: assignment.id, letterId: "",
     };
@@ -141,7 +147,7 @@ test("real PocketBase: short invitation hooks, audit and restart persistence", {
       { recipient: "leading\u0000control" }, { note: "orphan\ud800" }, { note: "\udfffshown" },
       { code: "admin-selected-code" }, { initialPassword: forbiddenValue },
       { player: unknownId }, { assignment: unknownId },
-      { assignment: otherAssignment.id }, { assignment: draftAssignment.id }, { assignment: cancelled.id },
+      { assignment: otherAssignment.id }, { assignment: draftAssignment.id }, { assignment: cancelled.id }, { assignment: expired.id },
     ];
     for (const override of invalid) {
       const response = await f.create({ ...baseInput, ...override });
@@ -174,13 +180,14 @@ test("real PocketBase: short invitation hooks, audit and restart persistence", {
     assert.equal(invitation.recipient, changes.to);
     assert.equal(invitation.player, player.id);
     assert.equal(invitation.assignment, assignment.id);
-    expectedPublic = { ...expectedPublic, ...changes };
+    expectedPublic = { ...expectedPublic, revision: 2, ...changes };
     assert.deepEqual(await f.publicResponse(invitation.code), expectedPublic);
 
     const disabled = f.ok(await f.patch(invitation.id, { status: "disabled" }));
     assert.equal(disabled.status, "disabled");
     assert.deepEqual(await f.publicResponse(invitation.code, 404), await f.publicResponse("absent-code", 404));
     invitation = f.ok(await f.patch(invitation.id, { status: "active" }));
+    expectedPublic.revision = 4;
     assert.deepEqual(await f.publicResponse(invitation.code), expectedPublic);
 
     another = f.ok(await f.patch(another.id, { player: "", assignment: otherAssignment.id }));
@@ -195,19 +202,21 @@ test("real PocketBase: short invitation hooks, audit and restart persistence", {
 
   await t.test("public results dynamically track player, session and assignment changes", async () => {
     f.ok(await f.raw("game_players", { status: "disabled" }, player.id));
+    expectedPublic.revision++;
+    expectedPublic.loginRevision++;
     assert.deepEqual(await f.publicResponse(invitation.code), { ...expectedPublic, account: "" });
     f.ok(await f.raw("game_players", { status: "active" }, player.id));
     f.ok(await f.raw("game_sessions", { status: "archived" }, published.id));
     assert.deepEqual(await f.publicResponse(invitation.code), { ...expectedPublic, assignmentId: "" });
     invitation = f.ok(await f.patch(invitation.id, { title: "场次下线后仍可改文案" }));
-    expectedPublic = { ...expectedPublic, title: invitation.title };
+    expectedPublic = { ...expectedPublic, revision: 6, title: invitation.title };
 
     f.ok(await f.raw("game_sessions", { status: "published" }, published.id));
     f.ok(await f.raw("game_assignments", { status: "cancelled" }, assignment.id));
     assert.deepEqual(await f.publicResponse(invitation.code), { ...expectedPublic, assignmentId: "" });
     f.ok(await f.raw("game_assignments", { status: "completed", player: otherPlayer.id }, assignment.id));
     assert.deepEqual(await f.publicResponse(invitation.code), { ...expectedPublic, assignmentId: "" });
-    f.ok(await f.raw("game_assignments", { player: player.id }, assignment.id));
+    f.ok(await f.raw("game_assignments", { player: player.id, endsAt: "2020-01-01 00:00:00.000Z" }, assignment.id));
     assert.deepEqual(await f.publicResponse(invitation.code), expectedPublic);
   });
 
@@ -231,7 +240,60 @@ test("real PocketBase: short invitation hooks, audit and restart persistence", {
     await server.restart();
     assert.deepEqual(await f.publicResponse(invitation.code), expectedPublic);
     assert.equal((await f.publicResponse(another.code, 404)).error.code, "INVITATION_NOT_FOUND");
-    assert.deepEqual(await f.list(), [invitation]);
+    assert.deepEqual(invitation.issues, ["任务不可用或归属已变更"]);
+    assert.deepEqual(await f.list(), [{ ...invitation, issues: [] }]);
     assert.deepEqual(await f.audits(), logs);
   });
+});
+
+test("mixed sources, revision conflicts, replay, public cards and rebinding", {timeout:180000}, async t=>{
+  const server = await createTestServer();
+  t.after(()=>server.stop());
+  const f=fixture(server);
+  const a=await f.player("first_user","甲");
+  const b=await f.player("second_user","乙");
+  const requestId=randomUUID();
+  const input={name:"内部搜索",theme:"frost",note:"甲\r\n乙\r丙",player:a.id,requestId,
+    fieldSources:{account:"link",theme:"off",note:"link"}};
+  const card=f.ok(await f.create(input));
+  assert.equal(card.fixedAccount,a.account);
+  assert.deepEqual(f.ok(await f.create(input)),card);
+  assert.equal((await f.create({...input,name:"其他"})).status,409);
+  assert.equal((await f.create({...input,requestId:randomUUID(),fieldSources:{redirect:"link"}})).status,400);
+  assert.equal((await f.create({...input,requestId:randomUUID(),fieldSources:{title:"link"}})).status,400);
+  const view=await f.publicResponse(card.code);
+  assert.equal(view.theme,"aurora");
+  assert.equal(view.note,"甲\n乙\n丙");
+  assert.equal(view.account,a.account);
+  assert.ok(!("name" in view || "fixedAccount" in view || "player" in view));
+  for (const filter of ["?q=内部","?q=first_user","?q=甲","?code="+card.code,"?status=active"])
+    assert.equal((await f.list(filter))[0].id,card.id);
+  const edits=await Promise.all(["编辑甲","编辑乙"].map(title=>f.patch(card.id,{title,expectedVersion:1})));
+  assert.deepEqual(edits.map(x=>x.status).sort(),[200,409]);
+  assert.equal((await f.publicResponse(card.code)).loginRevision,1);
+  const body={expectedVersion:2,requestId:randomUUID(),fieldSources:{account:"off"}};
+  const hidden=f.ok(await f.patch(card.id,body));
+  assert.deepEqual(f.ok(await f.patch(card.id,body)),hidden);
+  assert.equal(hidden.player,a.id);
+  assert.equal((await f.publicResponse(card.code)).account,"");
+  assert.equal(hidden.loginRevision,2);
+  for (const person of [b,a]) {
+    const next=f.ok(await f.patch(card.id,{player:person.id,fieldSources:{account:"link"}}));
+    assert.equal(next.loginRevision,person===a?4:3);
+    assert.equal(next.fixedAccount,person.account);
+  }
+  assert.equal(f.ok(await f.patch(card.id,{revokeLogin:true})).loginRevision,5);
+  f.ok(await f.raw("game_players",{account:"other_name"},a.id));
+  const renamed=await f.publicResponse(card.code);
+  assert.equal(renamed.loginRevision,6);
+  assert.equal(renamed.account,"");
+  const unbound=f.ok(await f.patch(card.id,{player:"",fieldSources:{account:"off"}}));
+  assert.equal(unbound.loginRevision,7);
+  assert.equal(unbound.fixedAccount,"");
+  f.ok(await f.create({theme:"aurora",status:"disabled"}));
+  const paged=f.ok(await f.call(adminInvitations+"?page=2&perPage=1"));
+  assert.equal(paged.total,2);
+  assert.equal(paged.invitations.length,1);
+  assert.equal((await f.list("?status=disabled")).length,1);
+  assert.equal((await f.call(adminInvitations+"/"+card.id,"PATCH",{title:"缺版本",requestId:randomUUID()})).status,400);
 });

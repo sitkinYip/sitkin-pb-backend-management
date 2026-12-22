@@ -186,6 +186,7 @@ test("后端全量业务接口均已在 docs/api/ 文档中登记覆盖", async 
     "POST /api/questions/v1/admin/home-letters/{id}/push",
     "DELETE /api/questions/v1/admin/home-letters/{id}",
     "GET /api/questions/v1/admin/invitations",
+    "GET /api/questions/v1/admin/invitations/{id}",
     "POST /api/questions/v1/admin/invitations",
     "PATCH /api/questions/v1/admin/invitations/{id}",
     "DELETE /api/questions/v1/admin/invitations/{id}",

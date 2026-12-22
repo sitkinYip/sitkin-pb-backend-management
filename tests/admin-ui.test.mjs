@@ -346,7 +346,7 @@ test("uploaded media fields preview in place without opening a new tab", async (
 });
 
 test("every active area has guidance and critical rules stay explicit", () => {
-  assert.equal(Object.keys(guides.pageGuides).length, 16);
+  assert.equal(Object.keys(guides.pageGuides).length, 17);
   for (const guide of Object.values(guides.pageGuides)) {
     assert(guide.description);
     assert.equal(guide.steps.length, 3);
@@ -358,6 +358,7 @@ test("every active area has guidance and critical rules stay explicit", () => {
   assert.match(guides.pageGuides["鸿蒙推送"].steps[1], /已授权并绑定设备/);
   assert.match(guides.pageGuides["小游戏库"].steps[2], /只有无引用的版本可以删除台账/);
   assert.match(guides.pageGuides["首页信"].steps[2], /归档立即停止投放并保留回执/);
+  assert.match(guides.pageGuides["邀请链接"].steps[1], /停用会影响原码的所有副本/);
   assert.match(guides.pageGuides["接口文档"].steps[0], /docs\/api\//);
 });
 

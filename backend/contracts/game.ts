@@ -516,7 +516,24 @@ export interface AdminAssignment extends GameAssignment {
 }
 export type InvitationTheme = "aurora" | "letter" | "frost";
 export type InvitationStatus = "active" | "disabled";
-export interface PublicInvitationView {
+export type InvitationField =
+  | "account"
+  | "assignmentId"
+  | "letterId"
+  | "theme"
+  | "to"
+  | "title"
+  | "note"
+  | "meta"
+  | "cta";
+export type InvitationSource = "cloud" | "link" | "off";
+export type InvitationSources = Record<InvitationField, InvitationSource>;
+export interface InvitationConfiguration {
+  fieldSources: InvitationSources;
+  revision: number;
+  loginRevision: number;
+}
+export interface PublicInvitationView extends InvitationConfiguration {
   code: string;
   theme: InvitationTheme;
   to: string;
@@ -529,6 +546,9 @@ export interface PublicInvitationView {
   letterId: string;
 }
 export interface AdminInvitationInput {
+  requestId: string;
+  name?: string;
+  fieldSources?: Partial<InvitationSources>;
   theme: InvitationTheme;
   status?: InvitationStatus;
   recipient?: string;
@@ -541,8 +561,15 @@ export interface AdminInvitationInput {
   assignment?: string;
   homeLetter?: string;
 }
-export type AdminInvitationPatchInput = Partial<AdminInvitationInput>;
-export interface AdminInvitationItem {
+export type AdminInvitationPatchInput = Partial<AdminInvitationInput> & {
+  requestId: string;
+  expectedVersion: number;
+  revokeLogin?: boolean;
+};
+export interface AdminInvitationItem extends InvitationConfiguration {
+  name: string;
+  fixedAccount: string;
+  issues: string[];
   id: string;
   code: string;
   status: InvitationStatus;
@@ -564,6 +591,9 @@ export interface AdminInvitationItem {
   updated: string;
 }
 export interface AdminInvitationList {
+  page: number;
+  perPage: number;
+  total: number;
   invitations: AdminInvitationItem[];
 }
 export interface AdminSessionLevel {

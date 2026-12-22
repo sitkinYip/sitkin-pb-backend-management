@@ -1419,10 +1419,14 @@ select {
   .admin-minigame-modal .ant-modal-mask,
   .admin-minigame-library-notes-modal *,
   .ant-modal-confirm *,
-  .ant-select-dropdown,
   .ant-message-notice {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+  /* Ant Design measures the popup at multiple positions in one frame. */
+  .ant-select-dropdown {
+    transition: none !important;
     animation-duration: 0.01ms !important;
   }
 }

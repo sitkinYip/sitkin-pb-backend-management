@@ -37,7 +37,7 @@ const tasks = [task("A_1"), task("A_2"), task("B_1", "bravo")];
 const secret = " Nfc+&=%#2026_Test? ";
 const rasters = new WeakMap();
 let vite, act, h, StrictMode, createRoot, ConfigProvider, OperationPage, pb;
-let root, calls, readAssignments, copies, invitations, readInvitations, writeInvitation;
+let root, calls, readAssignments, readLetters, copies, invitations, readInvitations, writeInvitation;
 const invitationApi = api + "/api/questions/v1/admin/invitations";
 const letters = [
   { id: "letter-one", title: "星河入场", status: "published", audienceType: "all" },
@@ -159,6 +159,7 @@ beforeEach(async (t) => {
   calls = [];
   copies = [];
   readAssignments = () => response({ items: tasks });
+  readLetters = () => response({ items: letters, supportsDelivery: true });
   invitations = [];
   readInvitations = (player) => response({
     invitations: invitations.filter((row) => row.player === player),
@@ -173,7 +174,7 @@ beforeEach(async (t) => {
   t.mock.method(globalThis, "fetch", async (url, init) => {
     calls.push([url, init.method, init.body]);
     if (url === api + "/api/questions/v1/admin/home-letters" && init.method === "GET")
-      return Response.json({ items: letters, supportsDelivery: true });
+      return readLetters();
     if (url.startsWith(invitationApi + "?player=") && init.method === "GET")
       return readInvitations(new URL(url).searchParams.get("player"));
     if (
@@ -274,6 +275,7 @@ function checkCard(fields, summary) {
     account: "",
     initialPassword: "",
     assignmentId: "",
+    letterId: "",
     ...fields,
   });
   const result = drawer().querySelector(".admin-nfc-result");
@@ -355,6 +357,7 @@ test("P08 editing, previewing again, copying and clipboard failure cause no extr
   const expected = [
     [api + "/api/questions/v1/admin/catalog", "GET", undefined],
     [api + "/api/questions/v1/admin/assignments", "GET", undefined],
+    [api + "/api/questions/v1/admin/home-letters", "GET", undefined],
   ];
   const writes = t.mock.method(window.Storage.prototype, "setItem");
   const beforeUrl = window.location.href;
@@ -605,7 +608,7 @@ test("custom themes, nickname, multiline copy and passwordless previews follow t
     const uri = link().value;
     assert.deepEqual(parseCustomInviteUrl(uri), {
       theme, to: players[0].displayName, title: "致 A+B", note: "第一天\n星空下 %26",
-      meta: "2026.12.24 · 20:00", cta: "开启邀请", account: "demo_alpha", initialPassword: "", assignmentId: "A_1",
+      meta: "2026.12.24 · 20:00", cta: "开启邀请", account: "demo_alpha", initialPassword: "", assignmentId: "A_1", letterId: "",
     });
     const result = drawer().querySelector(".admin-nfc-result").textContent;
     assert.ok(result.includes("定制邀请函 · " + label));
@@ -662,7 +665,6 @@ test("protected custom invitations only expose copy and local QR, with zero gene
     [api + "/api/questions/v1/admin/assignments", "GET", undefined],
     [api + "/api/questions/v1/admin/home-letters", "GET", undefined],
     [invitationApi + "?player=alpha", "GET", undefined],
-    [api + "/api/questions/v1/admin/home-letters", "GET", undefined],
     [invitationApi + "?player=alpha", "GET", undefined],
   ]);
 });
@@ -738,18 +740,107 @@ const writes = () => calls
   .filter(([, method]) => method !== "GET")
   .map(([url, method, body]) => [url, method, JSON.parse(body)]);
 
+async function selectLetter(name) {
+  const offline = inviteField("letterId");
+  const selector = (offline ?? inviteField("homeLetter")).closest(".ant-select-selector");
+  await act(async () => selector.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true })));
+  const option = (title) => [...document.querySelectorAll(".ant-select-item-option")]
+    .find((item) => item.textContent.includes(title));
+  const disabled = (title) => option(title).classList.contains("ant-select-item-option-disabled");
+  assert.ok(disabled("其他玩家"));
+  assert.ok(disabled("过期信件"));
+  assert.equal(disabled("专属邀请"), !!offline);
+  assert.ok(!disabled(name));
+  await click(option(name));
+}
+
+test("直达应用可单独指定首页信，清空选择立即移除旧预览，制卡和复制无需请求", async () => {
+  readAssignments = () => response({ items: [] });
+  await click(playerButton("alpha"));
+  const before = calls.length;
+  await click(includeAccount());
+  await selectLetter("星河入场");
+  await click(button("生成链接"));
+  checkCard({ letterId: "letter-one" }, "首页信（不含密码）");
+  assert.equal(link().value, "https://starward.sitkin.top/nfc/invite?v=1&letterId=letter-one");
+  await click(button("复制链接"));
+  assert.deepEqual(copies, [link().value]);
+  await selectLetter("不指定首页信");
+  assert.equal(link(), null);
+  assert.equal(drawer().querySelector(".ant-qrcode"), null);
+  await click(button("生成链接"));
+  checkCard({}, "仅打开应用");
+  assert.equal(calls.length, before);
+});
+
+test("离线邀请函与直达卡可同时指定信和任务，切换到短链不带入静态目标", async () => {
+  await click(playerButton("alpha"));
+  await openOffline();
+  const before = calls.length;
+  await click(radio("letter"));
+  await selectLetter("星河入场");
+  await generate("A_2");
+  const uri = link().value;
+  assert.equal(parseCustomInviteUrl(uri).letterId, "letter-one");
+  assert.match(uri, /&assignmentId=A_2&letterId=letter-one$/);
+  assert.doesNotMatch(uri, /homeLetter|code=|&id=|title=/);
+  assert.equal(preview(), null);
+  checkQr(uri);
+  await fill("");
+  await click(button("生成链接"));
+  assert.equal(preview().href, link().value);
+  assert.equal(parseCustomInviteUrl(preview().href).letterId, "letter-one");
+  await click(radio("direct"));
+  await click(button("生成链接"));
+  checkCard({ account: "demo_alpha", assignmentId: "A_2", letterId: "letter-one" }, "玩家账号、目标场次、首页信（不含密码）");
+  assert.equal(calls.length, before);
+  await click(radio("custom"));
+  await click(button("保存并生成链接"));
+  assert.equal(link().value, "https://starward.sitkin.top/invite?id=NFc-Alpha1");
+  assert.ok(!Object.hasOwn(writes()[0][2], "homeLetter"));
+});
+
+test("短码绑定的草稿不会写入两种离线链接", async () => {
+  invitations = [invitation({ homeLetter: "letter-two", homeLetterTitle: "专属邀请" })];
+  await click(playerButton("alpha"));
+  await click(radio("custom"));
+  await click(button("编辑"));
+  assert.match(drawer().querySelector(".ant-select-selection-item").textContent, /专属邀请/);
+  await click(radio("offline"));
+  await click(button("生成链接"));
+  assert.equal(parseCustomInviteUrl(link().value).letterId, "");
+  await click(radio("cloud"));
+  await click(button("编辑"));
+  await click(radio("direct"));
+  await click(button("生成链接"));
+  checkCard({ account: "demo_alpha" }, "玩家账号（不含密码）");
+  assert.deepEqual(writes(), []);
+});
+
+test("首页信读取失败可继续制卡并重试，旧后端不提供指定信件选项", async () => {
+  readLetters = () => response({}, 503);
+  await click(playerButton("alpha"));
+  assert.ok(inviteField("letterId").disabled);
+  await click(button("生成链接"));
+  checkCard({ account: "demo_alpha" }, "玩家账号（不含密码）");
+  readLetters = () => response({ items: letters, supportsDelivery: true });
+  await click(button("重试加载首页信"));
+  await selectLetter("星河入场");
+  assert.equal(link(), null);
+  await click(button("关闭"));
+  readLetters = () => response({ items: letters });
+  await click(playerButton("bravo"));
+  assert.equal(inviteField("letterId"), null);
+  await openOffline();
+  assert.equal(inviteField("letterId"), null);
+  await click(button("生成链接"));
+  assert.equal(parseCustomInviteUrl(link().value).letterId, "");
+  assert.deepEqual(writes(), []);
+});
+
 test("云端短码制卡仅写入短码，原卡可在后台改绑", async () => {
   await click(playerButton("alpha"));
   await click(radio("cloud"));
-  async function selectLetter(name) {
-    const selector = inviteField("homeLetter").closest(".ant-select-selector");
-    await act(async () => selector.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true })));
-    const option = (title) => [...document.querySelectorAll(".ant-select-item-option")]
-      .find((item) => item.textContent.includes(title));
-    assert.ok(option("其他玩家").classList.contains("ant-select-item-option-disabled"));
-    assert.ok(option("过期信件").classList.contains("ant-select-item-option-disabled"));
-    await click(option(name));
-  }
   await selectLetter("星河入场");
   await click(radio("A_1"));
   await click(button("保存并生成链接"));

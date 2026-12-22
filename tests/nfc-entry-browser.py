@@ -20,6 +20,8 @@ PLAYER = {"id": "demo-player", "account": ACCOUNT, "displayName": "虚拟玩家"
           "status": "active", "level": {"order": 1}, "totalXp": 0}
 TASK = {"id": ASSIGNMENT, "player": PLAYER["id"], "status": "assigned",
         "sessionStatus": "published", "title": "虚拟场次的长标题" * 8, "endsAt": ""}
+LETTER = {"id": "Letter_Id-1", "title": "已发布的首页信" * 8, "status": "published",
+          "audienceType": "selected", "recipientIds": [PLAYER["id"]]}
 ADMIN = {"id": "demo-admin", "collectionName": "game_admins", "displayName": "本地验收"}
 TOKEN = "demo." + base64.urlsafe_b64encode(b'{"exp":4102444800}').decode().strip("=") + ".demo"
 
@@ -128,6 +130,8 @@ def exercise(browser, width, height, theme):
             return route.fulfill(json=ADMIN)
         if path == "/api/questions/v1/admin/catalog":
             return route.fulfill(json={"players": [PLAYER], "ranks": []})
+        if path == "/api/questions/v1/admin/home-letters":
+            return route.fulfill(json={"items": [LETTER], "supportsDelivery": True})
         if path != "/api/questions/v1/admin/assignments":
             raise AssertionError("unexpected local API path")
         if mode == "loading":
@@ -155,7 +159,7 @@ def exercise(browser, width, height, theme):
     generate = dialog.get_by_role("button", name="生成链接")
     link = dialog.get_by_label("邀请链接", exact=True)
     include_account = dialog.get_by_role("checkbox", name="写入玩家账号")
-    no_target = dialog.get_by_role("radio", name="不指定场次（仅打开应用 / 大厅）")
+    no_target = dialog.get_by_role("radio", name="不指定场次")
     targets = dialog.get_by_role("radiogroup", name="目标派发任务（可选）").get_by_role("radio")
     expect(include_account).to_be_checked()
     expect(no_target).to_be_checked()
@@ -196,7 +200,25 @@ def exercise(browser, width, height, theme):
     expect(dialog.get_by_text(ACCOUNT, exact=True)).to_be_visible()
     if first or (width == 320 and theme == "dark"):
         page.screenshot(path=OUT / f"targets-{width}-{theme}.png")
+
+    def choose_letter(entry):
+        field = dialog.locator("#nfc-entry_letterId")
+        field.focus()
+        field.press("ArrowDown")
+        field.fill("已发布的首页信")
+        option = page.locator(".ant-select-item-option:visible").filter(has_text=LETTER["title"])
+        expect(option).to_be_visible()
+        expect(page.locator(".ant-select-dropdown:visible")).to_be_in_viewport(ratio=1)
+        field.press("Enter")
+        expect(page.locator(".ant-select-dropdown:visible")).to_have_count(0)
+        expect(dialog.locator(".ant-select-selection-item")).to_contain_text(LETTER["title"])
+        field.scroll_into_view_if_needed()
+        check_layout(page, dialog)
+        if first or (width == 320 and theme == "dark"):
+            page.screenshot(path=OUT / f"{entry}-letter-{width}-{theme}.png")
+
     before_generation = request_count
+    choose_letter("direct")
     radio = dialog.locator(f'input[value="{ASSIGNMENT}"]')
     radio.focus()
     page.keyboard.press("Space")
@@ -211,10 +233,10 @@ def exercise(browser, width, height, theme):
     generate.focus()
     page.keyboard.press("Enter")
     expect(link).to_be_visible()
-    expect(dialog.get_by_text("包含：玩家账号、临时密码、目标场次")).to_be_visible()
+    expect(dialog.get_by_text("包含：玩家账号、临时密码、目标场次、首页信")).to_be_visible()
     uri = link.input_value()
     assert uri.startswith("https://starward.sitkin.cn/nfc/invite?v=1&")
-    assert uri.endswith("assignmentId=" + ASSIGNMENT)
+    assert uri.endswith("assignmentId=" + ASSIGNMENT + "&letterId=" + LETTER["id"])
     assert f"占 {len(uri.encode())} 个 UTF-8 字节" in dialog.inner_text()
     assert page.evaluate("window.testCopy === undefined")
     dialog.get_by_role("button", name="复制链接").click()
@@ -238,6 +260,8 @@ def exercise(browser, width, height, theme):
         offline.check()
     expect(offline).to_be_checked()
     before_offline = request_count
+    expect(dialog.locator(".ant-select-selection-item")).to_have_text("不指定首页信")
+    choose_letter("offline")
     dialog.get_by_role("button", name="填入玩家昵称").click()
     to = dialog.get_by_label("受邀人称呼（可选）", exact=True)
     expect(to).to_have_value(PLAYER["displayName"])
@@ -256,7 +280,7 @@ def exercise(browser, width, height, theme):
     assert urlsplit(custom_uri).path == "/invite"
     assert parse_qs(urlsplit(custom_uri).query) == {
         "theme": ["frost"], "to": ["观星人 🌟"], "note": [note], "account": [ACCOUNT],
-        "initialPassword": [PASSWORD], "assignmentId": [ASSIGNMENT],
+        "initialPassword": [PASSWORD], "assignmentId": [ASSIGNMENT], "letterId": [LETTER["id"]],
     }
     expect(dialog.get_by_text("链接较长", exact=False)).to_be_visible()
     dialog.get_by_role("button", name="复制链接").click()
@@ -299,6 +323,7 @@ def exercise(browser, width, height, theme):
     secret_short_uri = link.input_value()
     assert parse_qs(urlsplit(secret_short_uri).query) == {"id": ["Code000099"], "initialPassword": [PASSWORD]}
     assert short_writes[0][0] == "POST"
+    assert "homeLetter" not in short_writes[0][1]
     expect(dialog.get_by_role("link", name="新标签打开预览")).to_have_count(0)
     check_qr(page, dialog, secret_short_uri)
     field.fill("")

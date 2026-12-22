@@ -20,7 +20,9 @@ const fixtures = JSON.parse(
     "utf8",
   ),
 );
-const { origin, valid, invalid } = fixtures;
+const { origin, invalid } = fixtures;
+// The original shared vectors predate letterId. Their serialized links must stay identical.
+const valid = fixtures.valid.map((item) => ({ ...item, fields: { letterId: "", ...item.fields } }));
 const basic = valid[0];
 
 function rejectsWithoutEcho(run, ...sensitiveValues) {
@@ -36,7 +38,7 @@ function rejectsWithoutEcho(run, ...sensitiveValues) {
 }
 
 for (const { id, url, fields } of valid) {
-  test(`${id} omits empty fields and decodes to the three normalized strings`, () => {
+  test(`${id} omits empty fields and decodes to normalized NFC fields`, () => {
     assert.equal(buildNfcEntryUrl(fields, origin), url);
     const supplied = Object.fromEntries(
       Object.entries(fields).filter(([, value]) => value !== ""),
@@ -78,6 +80,7 @@ test("P01 the default launch-only card contains exactly v=1", () => {
     account: "",
     initialPassword: "",
     assignmentId: "",
+    letterId: "",
   });
 });
 
@@ -226,8 +229,44 @@ test("P06 checks the 2048 limit before trimming or decoding a field", () => {
 const webRoot = "https://starward.sitkin.top/invite";
 const defaults = {
   theme: "aurora", to: "", title: "", note: "", meta: "", cta: "",
-  account: "", initialPassword: "", assignmentId: "",
+  account: "", initialPassword: "", assignmentId: "", letterId: "",
 };
+
+test("static links carry a case-sensitive letter ID alone or alongside any supported NFC fields", () => {
+  for (const letterId of ["A", "Letter_42-X", "x".repeat(100)]) {
+    for (const { fields, url } of valid) {
+      const card = { ...fields, letterId };
+      const direct = buildNfcEntryUrl(card, origin);
+      assert.equal(direct, url + "&letterId=" + letterId);
+      assert.deepEqual(parseNfcEntryUrl(direct, origin), card);
+      const offline = buildCustomInviteUrl({ ...card, theme: "letter", note: "见信好" });
+      const decoded = parseCustomInviteUrl(offline);
+      assert.equal(decoded.letterId, letterId);
+      assert.equal(buildNfcEntryUrl(decoded, origin), direct);
+    }
+  }
+  assert.equal(buildCustomInviteUrl({ letterId: "a_B" }), webRoot + "?theme=aurora&letterId=a_B");
+  assert.equal(parseNfcEntryUrl(origin + "/nfc/invite?letterId=X%2DY&v=1", origin).letterId, "X-Y");
+});
+
+test("static links reject malformed or duplicate letter IDs and mixed short codes without echo", () => {
+  for (const [build, parse] of [[buildNfcEntryUrl, parseNfcEntryUrl], [buildCustomInviteUrl, parseCustomInviteUrl]]) {
+    const base = build(basic.fields);
+    const secret = basic.fields.initialPassword;
+    assert.equal(build({ ...basic.fields, letterId: "" }), base);
+    for (const letterId of ["x".repeat(101), "bad id", "a/b", "a+b", "a%20", "a\n", "信", null, false, 123]) {
+      rejectsWithoutEcho(() => build({ ...basic.fields, letterId }), secret);
+      if (typeof letterId !== "string") continue;
+      const uri = base + "&letterId=" + encodeURIComponent(letterId);
+      rejectsWithoutEcho(() => parse(uri), uri, secret);
+    }
+    for (const suffix of ["", "%FF", "a&letterId=b", "a&code=ABCDEF", "a&id=ABCDEF", "%252D"]) {
+      const uri = base + "&letterId=" + suffix;
+      rejectsWithoutEcho(() => parse(uri), uri, secret);
+    }
+    assert.throws(() => build({ initialPassword: secret, letterId: "a" }), /账号/);
+  }
+});
 
 test("the minimal custom invitation explicitly selects aurora and omits empty copy and NFC fields", () => {
   assert.equal(CUSTOM_INVITE_PATH, "/invite");
@@ -261,7 +300,7 @@ for (const theme of ["aurora", "letter", "frost"]) {
     assert.equal(url, expected);
     const decoded = parseCustomInviteUrl(url);
     assert.deepEqual(decoded, {
-      ...input, account: "demo_guest", to: "星🌟", title: "A+B & C", note: "e\u0301\n第二行\nLiteral%26",
+      ...input, letterId: "", account: "demo_guest", to: "星🌟", title: "A+B & C", note: "e\u0301\n第二行\nLiteral%26",
     });
     assert.equal(buildNfcEntryUrl(decoded), buildNfcEntryUrl(input));
     assert.equal(utf8ByteLength(url), Buffer.byteLength(expected));
@@ -398,6 +437,7 @@ test("short links reject invalid codes, ambiguous parameters and passwords witho
     webRoot + "?id=ABCDEF&id=abcdef" + protectedSuffix,
     webRoot + "?id=ABCDEF" + protectedSuffix + protectedSuffix,
     webRoot + "?id=ABCDEF&account=demo" + protectedSuffix,
+    webRoot + "?id=ABCDEF&letterId=a" + protectedSuffix,
     webRoot + "?id=ABCDEF&initialPassword=",
     webRoot + "?id=ABCDEF&initialPassword=%ED%A0%80",
     webRoot + "?id=ABCDEF&initialPassword=DemoPassword%0A",

@@ -2,7 +2,8 @@ export const NFC_INVITE_PATH = "/nfc/invite";
 const DEFAULT_ORIGIN = "https://starward.sitkin.top";
 const CONTROLLED_ORIGINS = [DEFAULT_ORIGIN, "https://starward.sitkin.cn"];
 const MAX_URL_LENGTH = 2048;
-const fieldNames = ["v", "account", "initialPassword", "assignmentId"] as const;
+const fieldNames = ["v", "account", "initialPassword", "assignmentId", "letterId"] as const;
+const targetId = /^[A-Za-z0-9_-]{1,100}$/;
 // Unicode mode treats a valid surrogate pair as one scalar outside the surrogate range.
 const forbiddenCharacters = /[\u0000-\u001f\u007f-\u009f\ud800-\udfff]/u;
 
@@ -10,6 +11,7 @@ export interface NfcEntry {
   account?: string;
   initialPassword?: string;
   assignmentId?: string;
+  letterId?: string;
 }
 
 function httpsOrigin(value: string): string {
@@ -52,6 +54,7 @@ function normalizeEntry({
   account = "",
   initialPassword = "",
   assignmentId = "",
+  letterId = "",
 }: NfcEntry): Required<NfcEntry> {
   const normalizedAccount =
     typeof account === "string" ? account.trim().toLowerCase() : "";
@@ -63,15 +66,17 @@ function normalizeEntry({
     throw new Error("玩家账号格式无效，请核对登录账号。");
   if (
     typeof assignmentId !== "string" ||
-    (assignmentId !== "" && !/^[A-Za-z0-9_-]{1,100}$/.test(assignmentId))
+    (assignmentId !== "" && !targetId.test(assignmentId))
   )
     throw new Error("任务 ID 格式无效，请核对派发记录。");
+  if (typeof letterId !== "string" || (letterId !== "" && !targetId.test(letterId)))
+    throw new Error("首页信 ID 格式无效，请核对目标信件。");
   if (initialPassword !== "") {
     if (!normalizedAccount)
       throw new Error("不写入账号时不能单独携带临时密码。");
     validateNfcPassword(initialPassword);
   }
-  return { account: normalizedAccount, initialPassword, assignmentId };
+  return { account: normalizedAccount, initialPassword, assignmentId, letterId };
 }
 
 function checkLength(uri: string) {
@@ -132,6 +137,7 @@ export function parseNfcEntryUrl(
     account: fields.get("account"),
     initialPassword: fields.get("initialPassword"),
     assignmentId: fields.get("assignmentId"),
+    letterId: fields.get("letterId"),
   });
 }
 

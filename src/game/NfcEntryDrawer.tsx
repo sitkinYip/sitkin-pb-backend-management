@@ -150,6 +150,7 @@ function NfcResult({ link, shortTheme }: { link: string; shortTheme?: CustomInvi
     params.has("account") && "玩家账号",
     hasPassword && "临时密码",
     params.has("assignmentId") && "目标场次",
+    params.has("letterId") && "首页信",
   ].filter(Boolean);
   useEffect(() => {
     const svg = result.current?.querySelector<SVGSVGElement>(".ant-qrcode > svg");
@@ -252,7 +253,6 @@ export function NfcEntryDrawer({
   const cloud = mode === "cloud";
   const inviteMode = Form.useWatch("inviteMode", form) ?? "short";
   const isShort = cloud || (isCustom && inviteMode === "short");
-  const letters = useAdminData<HomeLetterList>(isShort ? "/admin/home-letters" : "");
   const includeAccount = Form.useWatch("includeAccount", form) ?? true;
   const canIncludePassword = isShort || includeAccount;
   const [result, setResult] = useState<{ link: string; shortTheme?: CustomInviteTheme }>();
@@ -288,6 +288,19 @@ export function NfcEntryDrawer({
       ? []
       : (query.data?.items ?? []).filter((task) => task.player === player.id);
 
+  const letters = useAdminData<HomeLetterList>("/admin/home-letters");
+  // A saved binding may target a draft. Never carry it into a static URL.
+  const letterField = isShort ? "homeLetter" : "letterId";
+  const letterOptions = (letters.data?.items ?? []).map((letter) => {
+    const outsideAudience = letter.audienceType === "selected" && !letter.recipientIds.includes(player.id);
+    const eligibleStatus = letter.status === "published" || (isShort && letter.status === "draft");
+    return {
+      value: letter.id,
+      label: `${letter.title} · ${statusLabels[letter.status]}${outsideAudience ? " · 玩家不在受众内" : ""}`,
+      disabled: outsideAudience || !eligibleStatus,
+    };
+  });
+
   function clearResult() {
     setResult(undefined);
     setError("");
@@ -313,7 +326,7 @@ export function NfcEntryDrawer({
     }
     modal.confirm({
       title: "放弃未保存的邀请函？",
-      content: "邀请函中的文案或任务修改尚未保存。",
+      content: "邀请函中的文案、首页信或任务修改尚未保存。",
       okText: "放弃修改",
       cancelText: "继续编辑",
       onOk: action,
@@ -433,7 +446,8 @@ export function NfcEntryDrawer({
   }
 
   function generate({
-    mode, inviteMode, includeAccount, assignmentId = "", initialPassword = "", homeLetter = "", ...custom
+    mode, inviteMode, includeAccount, assignmentId = "", initialPassword = "",
+    homeLetter = "", letterId = "", ...custom
   }: Fields) {
     clearResult();
     const short = mode === "cloud" || (mode === "custom" && inviteMode === "short");
@@ -484,10 +498,15 @@ export function NfcEntryDrawer({
         });
         return;
       }
+      if (letterId && (!letters.data?.supportsDelivery || letters.loading || letters.error ||
+        !letterOptions.some((option) => option.value === letterId && !option.disabled))) {
+        throw new Error("该首页信当前不可用于制卡，请重新选择。");
+      }
       const entry = {
         account: includeAccount ? player.account : "",
         initialPassword,
         assignmentId,
+        letterId,
       };
       setResult({
         link: mode === "custom"
@@ -636,15 +655,31 @@ export function NfcEntryDrawer({
         {(isCustom || cloud) && !usingSaved && (
           <CustomInviteFields fillNickname={fillNickname} short={isShort} />
         )}
-        {isShort && !usingSaved && (letters.data?.supportsDelivery || letters.error) && (
-          <Field name="homeLetter" initialValue="" label="唤起首页信 / 沉浸信（可选）"
-            extra={letters.error ? "首页信加载失败，请刷新后重试。" : "仅已发布的信件会生效，未开放或已读完时直接进入关联场次。"}>
-            <Select showSearch optionFilterProp="label" loading={letters.loading} disabled={busy || letters.loading || !!letters.error}
-              options={[{ value: "", label: "不指定首页信" }, ...(letters.data?.items ?? []).map((letter) => ({
-                value: letter.id,
-                label: letter.title + " · " + (letter.status === "draft" ? "草稿" : letter.status === "published" ? "已发布" : "已归档"),
-                disabled: letter.status === "archived" || (letter.audienceType === "selected" && !letter.recipientIds.includes(player.id)),
-              }))]} />
+        {!usingSaved && (letters.loading || letters.error || letters.data?.supportsDelivery) && (
+          <Field
+            key={letterField}
+            name={letterField}
+            initialValue=""
+            label="唤起首页信 / 沉浸信（可选）"
+            extra={
+              letters.loading ? <span role="status">正在加载首页信…</span> : letters.error ? (
+                <Space wrap>
+                  首页信加载失败。
+                  <Button size="small" onClick={() => void letters.refresh()}>重试加载首页信</Button>
+                </Space>
+              ) : !letterOptions.some((option) => !option.disabled)
+                ? "暂无可选的首页信，请在「首页信」中检查发布状态和受众。"
+                : isShort
+                  ? "仅已发布的信件会生效，未开放或已读完时直接进入关联场次。"
+                  : "仅可选择已发布的信件。信件 ID 会写入链接，换信需重新写卡。"
+            }
+          >
+            <Select
+              showSearch
+              loading={letters.loading}
+              disabled={busy || letters.loading || !!letters.error}
+              options={[{ value: "", label: "不指定首页信" }, ...letterOptions]}
+            />
           </Field>
         )}
         {!isShort && (
@@ -663,7 +698,7 @@ export function NfcEntryDrawer({
             <div role="radiogroup" aria-labelledby="nfc-target-label">
               <Field name="assignmentId" initialValue="">
                 <Radio.Group className="admin-nfc-tasks" name="nfc-target">
-                  <Radio value="">不指定场次（仅打开应用 / 大厅）</Radio>
+                  <Radio value="">不指定场次</Radio>
                   {editing?.assignment && !tasks.some((task) => task.id === editing.assignment) && (
                     <Radio value={editing.assignment} disabled>
                       {editing.sessionTitle || "已绑定任务"}（当前无法选择）

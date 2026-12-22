@@ -1,11 +1,11 @@
 # NFC 邀请与首页信投放增量升级操作单
 
-<!-- release-status: pending -->
+<!-- release-status: completed -->
 <!-- release-id: nfc-home-letter-delivery-20261222-r2 -->
 <!-- source-image: questions-pocketbase:0.40.1-immersive-home-letters-20261215-amd64 -->
 <!-- target-image: questions-pocketbase:0.40.1-nfc-home-letter-delivery-20261222-r2-amd64 -->
 
-**待执行。** 首版在副本阶段因空投递表索引统计消失而闭锁，禁止继续首版。此次另行盘点、核准维护窗口并建立新发布。首版未决标记须按独立故障处置流程完成审查与归档后方可进入新发布。 本单只适用于 `questions-game-v1` 和本批冻结制品。禁止用它确认其他版本、修改反向代理、创建内容、绑定生产邀请、向玩家发送通知或发布客户端。
+**本次升级已完成，不可复用。** 2026-12-22 12:34:12 +08:00 已进入 `recorded` revision 15。首版故障标记独立归档，R2 经新备份、恢复副本迁移与两次启动校验、正式迁移、切换和定稿。未投放新内容或测试真实推送。操作时使用的原始待执行版本保存在不可变升级包中。以下为历史执行范围，见[生产发布记录](../../../docs/nfc-home-letter-delivery-deployment-20261222.md)。
 
 ## 盘点与目标
 

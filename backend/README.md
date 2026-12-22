@@ -1,5 +1,7 @@
 # Questions 游戏后端
 
+2026-12-22 12:34:12 +08:00，`nfc-home-letter-delivery-20261222-r2` 已定稿，状态为 `recorded` revision 15。首页信投放与独立音频、邀请关联和通知类型三项迁移已完成。原有信件保持大厅自动展示，未新建投放、绑定邀请或发送真实通知。 [生产发布记录](../docs/nfc-home-letter-delivery-deployment-20261222.md)
+
 2026-12-15 16:30:53 +08:00，`immersive-home-letters-20261215` 已定稿为 `recorded` revision 15。新签发玩家令牌有效期为 30 天，管理员仍为 24 小时。沉浸式首页信和信笺封面扩展已部署，本次未投放新内容。 [生产发布记录](../docs/immersive-home-letters-deployment-20261215.md)
 
 2026-12-14 17:40:13 +08:00，归档日期展示后端 `archive-dates-20261214` 已定稿，状态为 `recorded` revision 15。原始解锁和核销时间、排序及权限不变。定稿时新增的私有日期表为空。 [来信与收藏日期展示发布记录](../docs/archive-dates-deployment-20261214.md)
@@ -93,6 +95,8 @@
 | 新管理端 + 新后端 + 旧玩家端 | 可以登记版本，发布并下发小游戏场次仍需先完成玩家端验收 |
 
 ### 首页信
+
+2026-12-22 已部署三项前向迁移。旧数据保持 `lobby/auto`，只有沉浸式视频默认静音，背景音为空。邀请可选关联一封信，历史邀请保留原场次，定向通知仅面向满足订阅条件的对象。管理端以 `supportsDelivery` 判定可用性。全局展示、直达信和背景音的正式投放应与目标客户端能力协调。详见[玩家接口](../docs/api/02-player-account-and-home.md)和[管理接口](../docs/api/07-admin-operations-and-rewards.md)。
 
 2026-12-15 已完成 `1797292800_immersive_home_letters.js` 及配套的玩家令牌有效期迁移。首页信原模板继续使用，新模板 `immersive` 支持可选的 `hideTitle`。玩家首页按 `X-Home-Letter-Templates` 声明筛选，未声明时只返回原三类模板。新模板和信笺投放边界见[当前生产状态](../docs/current-production.md)。下表保留 12 月 9 日首次上线的兼容基线。
 

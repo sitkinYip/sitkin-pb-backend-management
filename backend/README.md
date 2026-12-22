@@ -1,5 +1,7 @@
 # Questions 游戏后端
 
+2026-12-22 17:41:01 +08:00，[腕上星环](../docs/wearable.md)后端 `wearable-20261222` 完成生产迁移和只读核验。未配置的档案默认启用，玩家自行授权后可同步。没有创建活动或改写玩家数据。
+
 2026-12-22 14:31:14 +08:00，`invitation-configuration-20261222` 已定稿为 `recorded` revision 15。直达应用和定制邀请网页共用短码，可按字段选来源并编辑原码。保留原有 1 条停用邀请，未发卡、启用邀请或发送通知。 [生产发布记录](../docs/invitation-configuration-deployment-20261222.md)
 
 2026-12-22 12:34:12 +08:00，`nfc-home-letter-delivery-20261222-r2` 已定稿，状态为 `recorded` revision 15。首页信投放与独立音频、邀请关联和通知类型三项迁移已完成。原有信件保持大厅自动展示，未新建投放、绑定邀请或发送真实通知。 [生产发布记录](../docs/nfc-home-letter-delivery-deployment-20261222.md)
@@ -174,7 +176,7 @@ VITE_POCKET_BASE_HOST=http://127.0.0.1:8090 pnpm exec vite --host 127.0.0.1 --po
 
 ## 正式环境状态
 
-生产使用 `deploy/1panel/compose.production.yaml` 的回环 8090，镜像为 `questions-pocketbase:0.40.1-invitation-configuration-20261222-amd64`。账本共 31 条，集合 52 个，表 58 张。健康与 20 项匿名认证边界已核验。 [本次发布记录](../docs/invitation-configuration-deployment-20261222.md)
+生产使用 `deploy/1panel/compose.production.yaml` 的回环 8090，镜像为 `questions-pocketbase:0.40.1-wearable-20261222-amd64`。账本共 32 条，集合 54 个，表 60 张。健康与 23 项匿名认证边界已核验。 [操作单](deploy/1panel/UPGRADE.md)
 
 以下均为首次替换部署的历史和后续演练参考，不代表当前版本或当前待办，勿再次初始化生产库。
 

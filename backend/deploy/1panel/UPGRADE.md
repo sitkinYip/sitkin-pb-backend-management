@@ -1,11 +1,13 @@
 # 腕上星环增量升级操作单
 
-<!-- release-status: pending -->
+<!-- release-status: completed -->
 <!-- release-id: wearable-20261222 -->
 <!-- source-image: questions-pocketbase:0.40.1-invitation-configuration-20261222-amd64 -->
 <!-- target-image: questions-pocketbase:0.40.1-wearable-20261222-amd64 -->
 
-**待执行。** 2026-12-22 本次维护窗口只操作 `questions-game-v1`。用户要求现在发布腕上星环服务，后端核验后再提交、推送管理网页。手机和手表的正式分发独立进行。不修改线上玩家、邀请、通知、信件、档案或活动。
+**已完成，不可复用。** 2026-12-22 17:41:01 +08:00，`wearable-20261222` 已定稿为 `recorded` revision 15。原始待执行操作单保存在不可变发布包和提交 `4fbdd4b` 中。以下保留当时的执行范围和故障处置约定。
+
+本次维护窗口只操作 `questions-game-v1`。用户要求现在发布腕上星环服务，后端核验后再提交、推送管理网页。手机和手表的正式分发独立进行。不修改线上玩家、邀请、通知、信件、档案或活动。
 
 ## 已核对的版本
 

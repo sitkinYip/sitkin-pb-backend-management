@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "verifier": "additive-empty-collections-v1",
+  "newMigrationFiles": [
+    "1797900000_wearable.js"
+  ],
+  "newCollections": [
+    {
+      "name": "game_wearable_activations",
+      "requirePrivate": true
+    },
+    {
+      "name": "game_wearable_profiles",
+      "requirePrivate": true
+    }
+  ],
+  "newSchemaObjects": [
+    {
+      "type": "index",
+      "name": "idx_wearable_activation_history",
+      "table": "game_wearable_activations"
+    },
+    {
+      "type": "index",
+      "name": "idx_wearable_activation_window",
+      "table": "game_wearable_activations"
+    },
+    {
+      "type": "index",
+      "name": "idx_wearable_profile_player",
+      "table": "game_wearable_profiles"
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_game_wearable_activations_1",
+      "table": "game_wearable_activations"
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_game_wearable_profiles_1",
+      "table": "game_wearable_profiles"
+    },
+    {
+      "type": "table",
+      "name": "game_wearable_activations",
+      "table": "game_wearable_activations"
+    },
+    {
+      "type": "table",
+      "name": "game_wearable_profiles",
+      "table": "game_wearable_profiles"
+    }
+  ],
+  "emptyTables": [
+    "game_wearable_activations",
+    "game_wearable_profiles"
+  ]
+}

@@ -292,3 +292,19 @@
 ```
 
 - 无权查看、场次已下线或无符合条件组合线索时返回 `404 NOT_FOUND`。
+
+## 腕上星环
+
+需登录的有效玩家且已完成初次改密。手机仅在玩家主动启用联动后请求。响应禁止缓存。手表不持有登录会话、信件或任务标识。
+
+### GET `/api/questions/v1/me/wearable` — 同步腕上档案
+
+可选查询参数 `assignmentId` 仅用于服务器核对此玩家的任务雷达。返回 `v=1`、`player` 和 `enabled`。停用时清空表端快照。启用时可带纪念日 `milestone`、副标题 `captionMode`、雷达 `radar`、反馈 `effects`、下次刷新秒数 `refreshSeconds` 和当前可用的 `awakening`。无档案时使用默认值。共振短句 `payload.wearableLine` 随已授权的剧情内容返回。不会提前下发未解锁剧情。
+
+### POST `/api/questions/v1/me/wearable/{id}/trigger` — 领取本次觉醒信件
+
+请求体仅含每次活动在本机随机生成的 `claimId`，长度 16 至 64 个字母、数字、下划线或连字符。重试保持不变。事务内核对账号、活动窗口、受众、任务、定向沉浸模板和首页信频控，返回现有定向信 DTO。其他领取者在 120 秒内收到 409。停用、已展示、已过期或不可读返回 404。领取不会消费首页信展示次数。
+
+### POST `/api/questions/v1/me/wearable/{id}/presented` — 确认封面已出现
+
+携带相同 `claimId`。仅首次确认记录时间，重复请求返回相同的 `id` 和 `status=presented`。允许原领取者延迟补交，已撤销或领取者已改变时返回 404 和 `WEARABLE_CLOSED`，只有该业务错误可结束待补交状态。网关或旧后端的普通 404 保留待补交记录。点击与关闭仍走首页信回执。

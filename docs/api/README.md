@@ -1,18 +1,18 @@
 # Starward 接口文档索引与发布指南
 
-本目录维护 `sitkin-pb-backend-management` 后端的全部 HTTP 接口文档，作为 Git 仓库与管理后台「接口文档」（`/api-docs`）模块的唯一事实源。后端路由以 `backend/pb_hooks/` 为准，共享类型以 `backend/contracts/game.ts` 与 `backend/contracts/progress-watch.ts` 为准。
+本目录维护 `sitkin-pb-backend-management` 后端的全部 HTTP 接口文档，作为 Git 仓库与管理后台「接口文档」（`/api-docs`）模块的唯一事实源。后端路由以 `backend/pb_hooks/` 为准，共享类型以 `backend/contracts/game.ts`、`backend/contracts/progress-watch.ts` 与 `backend/contracts/wearable.ts` 为准。
 
 ## 分类目录
 
 | 分类 | 文件 | 适用对象 | 涵盖内容 |
 | --- | --- | --- | --- |
 | 总览、认证与公共协议 | [01-overview-and-auth.md](01-overview-and-auth.md) | 基础与公共 | 根地址、Token 鉴权、统一错误结构、幂等与并发版本、原生登录与文件令牌、公开短链邀请函、首次超管激活 |
-| 玩家账号、首页与来信归档 | [02-player-account-and-home.md](02-player-account-and-home.md) | 玩家端 | 资料与改密、首页聚合、首页信回执、奖品列表、通知与已读、来信归档 |
+| 玩家账号、首页与来信归档 | [02-player-account-and-home.md](02-player-account-and-home.md) | 玩家端 | 资料与改密、首页聚合、首页信回执、奖品列表、通知与已读、来信归档、腕上档案与展示回执 |
 | 玩家场次、答题与 H5 小游戏 | [03-player-gameplay.md](03-player-gameplay.md) | 玩家端 | 场次列表与详情、首次入场、H5 小游戏开局签票、判题与提交、已解锁叙事正文 |
 | 鸿蒙推送、订阅与进度观察 | [04-push-and-progress-watch.md](04-push-and-progress-watch.md) | 基础与公共 | 设备注册与解绑、账号级旅途订阅、跨账号进度订阅、管理端推送范围与进度授权 |
 | 后台账号、权限与审计 | [05-admin-accounts-and-audit.md](05-admin-accounts-and-audit.md) | 管理端 | 管理员资料与改密、后台账号与角色管理、全量运营目录与能力位、只读审计日志 |
 | 题库、场次、叙事与小游戏库 | [06-admin-content-and-minigames.md](06-admin-content-and-minigames.md) | 管理端 | 题库与通用线索、场次编排与线上微调、信件与祝福、H5 小游戏版本台账 |
-| 玩家运营、场次下发与奖品投放 | [07-admin-operations-and-rewards.md](07-admin-operations-and-rewards.md) | 管理端 | 玩家创建与干预、等级设置、场次下发与现场控制、奖品核销、通知/首页信/短链邀请函 |
+| 玩家运营、场次下发与奖品投放 | [07-admin-operations-and-rewards.md](07-admin-operations-and-rewards.md) | 管理端 | 玩家创建与干预、等级设置、场次下发与现场控制、奖品核销、通知/首页信/短链邀请函、腕上星环配置与觉醒管理 |
 | 专属头衔与通用扩展配置 | [08-admin-extra-config-and-titles.md](08-admin-extra-config-and-titles.md) | 管理端 | 专属等级头衔、扩展字段定义、配置分页查询/影响预览/下发/批次撤销与生效排查 |
 
 ## 编写与排版规范

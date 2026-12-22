@@ -398,7 +398,12 @@ function remove(app, actor, id, body) {
   only(body, ["reason", "expectedVersion", "requestId"], "移除首页信");
   const reason = r.text(body.reason ?? "", "操作原因", 1000, false);
   const row = db.get(app, letters, id);
-  const counts = stats(app, id).get(id);
+  let counts = stats(app, id).get(id);
+  // Keep letter references intact even before a wearable player clicks or dismisses.
+  let linked;
+  try { linked = app.findCollectionByNameOrId("game_wearable_activations"); } catch { /* old database */ }
+  if (!counts && linked && db.maybe(app, linked.name, "homeLetter={:id}", { id }))
+    counts = { reachedPlayers: 0, totalViews: 0 };
   const before = adminDto(row, counts);
   checkVersion(before, body.expectedVersion);
   const status = counts ? "archived" : "deleted";

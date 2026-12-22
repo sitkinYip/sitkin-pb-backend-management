@@ -318,3 +318,27 @@
 
 - **规则**：不接受请求体，删除后永久保留退役码并写入 `delete_invitation` 审计。日常应使用停用。
 - **响应**：`{ "id": "<invitationId>" }`。
+
+## 腕上星环
+
+运营管理员可操作。写入需要 `requestId`，网络重试复用相同请求体和标识。写入已审计，业务版本冲突返回 409，未知字段或越界配置返回 400。
+
+### GET `/api/questions/v1/admin/wearable` — 选择玩家
+
+只返回玩家标识、账号、昵称和账号状态。详情按所选玩家加载。
+
+### GET `/api/questions/v1/admin/wearable/{player}` — 获取腕上档案和觉醒记录
+
+返回 `player`、头衔 `rank`、可选任务 `tasks`、`profile`、可定向选择的已发布沉浸信 `letters` 和历史 `history`。初次读取按默认值展示，版本为 0，不建空行。
+
+### POST `/api/questions/v1/admin/wearable/{player}/profile` — 保存完整档案
+
+提交 `expectedRevision` 和完整的 `profile`，缺省字段恢复默认。纪念日使用 YYYY-MM-DD 日历日期。副标题可使用头衔、纪念日名称或隐藏。最多 32 条任务雷达，每个任务仅一条，空短语仅在此任务中隐藏雷达。可调整自动同步秒数、经验脉冲时长和反馈开关。字段详见 `backend/contracts/wearable.ts`。
+
+### POST `/api/questions/v1/admin/wearable/{player}/schedule` — 新建一次觉醒
+
+必填 `homeLetter`，可选 `assignment`、带时区的 `startsAt` 和 `endsAt`。缺省立即开始且无固定结束时间。时间窗左闭右开，同一玩家未完成活动的时间不能重叠。修改时撤销后重建，保留历史。
+
+### POST `/api/questions/v1/admin/wearable/{player}/revoke` — 撤销活动
+
+提交活动 `id` 和 `expectedRevision`。仅待触发、已触发记录可撤销。已发送至手机的内容无法远程收回。

@@ -346,7 +346,8 @@ test("uploaded media fields preview in place without opening a new tab", async (
 });
 
 test("every active area has guidance and critical rules stay explicit", () => {
-  assert.equal(Object.keys(guides.pageGuides).length, 17);
+  assert.equal(Object.keys(guides.pageGuides).length, 18);
+  assert.match(guides.pageGuides["腕上星环"].steps[2], /已展示表示手机封面已出现/);
   for (const guide of Object.values(guides.pageGuides)) {
     assert(guide.description);
     assert.equal(guide.steps.length, 3);

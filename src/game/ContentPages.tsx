@@ -1923,6 +1923,10 @@ function NarrativeEditor({ catalog, refresh }: EditorProps) {
               ]}
             />
           </Field>
+          <Field name={["payload", "wearableLine"]} label="腕上共振短句"
+            extra="进入这段已解锁的剧情时同步至手表。留空关闭共振。">
+            <Input maxLength={16} showCount allowClear />
+          </Field>
           <Field name={["payload", "mainAudioUrl"]} label="背景音乐">
             <AlistMediaInput type="audio" />
           </Field>

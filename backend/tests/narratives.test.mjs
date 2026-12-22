@@ -81,3 +81,12 @@ test("信件封面缺省或清空时保存为空串，并拒绝非法链接", ()
     { businessCode: "INVALID_INPUT" },
   );
 });
+
+test("腕上共振短句跟随剧情保存，留空移除，过长或多行拒绝", () => {
+  const save = wearableLine => payload("letter", { variant: "modern", paragraphs, wearableLine });
+  assert.equal(save("  同行  ").wearableLine, "同行");
+  assert.equal(save("").wearableLine, undefined);
+  assert.throws(() => save("星".repeat(17)));
+  assert.throws(() => save("星\n空"));
+  assert.equal(payload("bless", { phrases: [{ text: "星" }], wearableLine: "星" }).wearableLine, "星");
+});

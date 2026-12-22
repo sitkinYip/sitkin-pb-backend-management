@@ -32,6 +32,7 @@ import { AdminProfilePage } from "./pages/admin-accounts/Profile";
 import { AdminAccountsPage } from "./pages/admin-accounts/Accounts";
 import { ExtraConfigPage } from "./game/ExtraConfigPage";
 import { PushSettingsPage } from "./game/PushSettingsPage";
+import { WearablePage } from "./game/WearablePage";
 import { ProgressWatchesPage } from "./game/ProgressWatchesPage";
 import { ResourceManager } from "./pages/resourceManager";
 import { LoginRoute } from "./pages/login";
@@ -161,6 +162,7 @@ function App() {
                   <Route path="/admin-accounts" element={<AdminAccountsPage />} />
                   <Route path="/audit" element={<AuditPage />} />
                   <Route path="/push-settings" element={<PushSettingsPage />} />
+                  <Route path="/wearable" element={<WearablePage />} />
                   <Route path="/progress-watches" element={<ProgressWatchesPage />} />
                   <Route
                     path="*"

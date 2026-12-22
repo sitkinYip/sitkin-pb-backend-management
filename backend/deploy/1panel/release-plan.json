@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "status": "pending",
-  "releaseId": "invitation-configuration-20261222",
+  "releaseId": "wearable-20261222",
   "transport": {
     "sshTarget": "root@47.120.62.73",
     "sshPort": 22
@@ -32,15 +32,15 @@
       "projectId": "101653523865742064",
       "secretHostPath": "/opt/1panel/secrets/questions-game-v1/starward-harmony-push.json",
       "secretContainerPath": "/run/secrets/starward-harmony-push.json",
-      "recordedComposeSha256": "21e4c2d64a2918c64570efac8a6defb1dedc092adee5067009d04ec61f37704c"
+      "recordedComposeSha256": "f775fa21d9fd340ad41f9e899c321eb0052d220a02d859b4d7cd0401ebda9485"
     }
   },
   "source": {
-    "imageTag": "questions-pocketbase:0.40.1-nfc-home-letter-delivery-20261222-r2-amd64",
-    "imageId": "sha256:caeae6fac7b4083a1da337707f9c6895f2950a12492a9cbd83acc604a4194be0",
-    "composeSha256": "21e4c2d64a2918c64570efac8a6defb1dedc092adee5067009d04ec61f37704c",
-    "releaseJsonSha256": "572895224763d2866ba72c95b1708922172d1459c956b30032a14cc311b89b3d",
-    "migrationLedgerSha256": "c41472314f58afaadac50b8c34dc7013ebffe38c040edc536152ec8f1579684f",
+    "imageTag": "questions-pocketbase:0.40.1-invitation-configuration-20261222-amd64",
+    "imageId": "sha256:f1529da02c1707e800c550a2b080b3501ed4b2689cfd199234cf4a7b089d7358",
+    "composeSha256": "f775fa21d9fd340ad41f9e899c321eb0052d220a02d859b4d7cd0401ebda9485",
+    "releaseJsonSha256": "a29849fb4e060cbf738d41a021fd2fe5b65fa8d46588f8e5a211e358a65f98ac",
+    "migrationLedgerSha256": "dcac5f7f2912ac49eac05092e5c8a49424c1ee9108baaedaa691dc65f1f165fb",
     "requiredMigrationFiles": [
       "1787788800_game_schema.js",
       "1787911200_expand_audit_diff.js",
@@ -63,20 +63,21 @@
       "1797292900_player_auth_token_30d.js",
       "1797380000_home_letter_delivery_audio.js",
       "1797380100_invitation_home_letter.js",
-      "1797380200_push_home_letter_kind.js"
+      "1797380200_push_home_letter_kind.js",
+      "1797380300_invitation_configuration.js"
     ]
   },
   "target": {
-    "imageTag": "questions-pocketbase:0.40.1-invitation-configuration-20261222-amd64",
+    "imageTag": "questions-pocketbase:0.40.1-wearable-20261222-amd64",
     "pocketbaseVersion": "0.40.1",
     "platform": "linux/amd64"
   },
   "migration": {
     "mode": "required",
     "newFiles": [
-      "1797380300_invitation_configuration.js"
+      "1797900000_wearable.js"
     ],
-    "verifier": "invitation-configuration-v1"
+    "verifier": "additive-empty-collections-v1"
   },
   "verification": {
     "healthUrl": "https://api.sitkin.top/api/health",
@@ -160,6 +161,18 @@
       },
       {
         "path": "/api/questions/v1/admin/invitations/000000000000000",
+        "expectedStatus": 401
+      },
+      {
+        "path": "/api/questions/v1/me/wearable",
+        "expectedStatus": 401
+      },
+      {
+        "path": "/api/questions/v1/admin/wearable",
+        "expectedStatus": 401
+      },
+      {
+        "path": "/api/questions/v1/admin/wearable/000000000000000",
         "expectedStatus": 401
       }
     ]

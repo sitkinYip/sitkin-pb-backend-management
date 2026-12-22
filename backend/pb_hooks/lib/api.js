@@ -14,6 +14,7 @@ const mailboxArchive = require(`${__hooks}/lib/mailbox-archive.js`);
 const archiveDates = require(`${__hooks}/lib/archive-dates.js`);
 const invitations = require(`${__hooks}/lib/invitations.js`);
 const minigameLibrary = require(`${__hooks}/lib/minigame-library.js`);
+const wearable = require(`${__hooks}/lib/wearable.js`);
 const homeLetters = require(`${__hooks}/lib/home-letters.js`);
 function readBody(e) {
   return JSON.parse(JSON.stringify(e.requestInfo().body || {}));
@@ -346,6 +347,12 @@ function handle(e, explicitPath) {
     return homeLetters.admin(e, parts.slice(2), readBody);
   }
   const body = method === "GET" || method === "DELETE" ? {} : readBody(e);
+  if (parts[0] === "me" && parts[1] === "wearable") {
+    e.response.header().set("Cache-Control", "private, no-store");
+    if (parts.length === 2 && method === "GET") return wearable.config(e);
+    if (parts.length === 4 && method === "POST" && ["trigger", "presented"].includes(parts[3]))
+      return wearable.deliver(e, parts[2], parts[3], body);
+  }
   if (path === "me" && method === "GET")
     return game.me(e.app, db.actor(e.app, e, false, true));
   if (path === "me/profile" && method === "PATCH") return profile(e, body);
@@ -472,6 +479,9 @@ function handle(e, explicitPath) {
       return accounts.setRole(e, parts[2], body);
     if (path === "admin/audit" && method === "GET") db.actor(e.app, e, true);
     else db.requireOperator(e.app, e);
+    if (path === "admin/wearable" && method === "GET") return wearable.players(e.app);
+    if (parts[1] === "wearable" && [3, 4].includes(parts.length))
+      return wearable.admin(e, parts[2], parts[3], body);
     if (path === "admin/push-settings" && method === "GET") return pushSettings.read(e.app);
     if (path === "admin/push-settings" && method === "PATCH") return pushSettings.save(e, body);
     if (path === "admin/progress-watches" && method === "GET") return progressWatches.adminList(e.app);

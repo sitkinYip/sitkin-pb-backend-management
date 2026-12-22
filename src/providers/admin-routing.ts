@@ -15,6 +15,7 @@ export const adminResources = [
   ["narratives", "剧情内容"],
   ["notifications", "通知"],
   ["home-letters", "首页信"],
+  ["wearable", "腕上星环"],
   ["push-settings", "鸿蒙推送"],
   ["ranks", "等级设置"],
   ["extras", "扩展配置"],

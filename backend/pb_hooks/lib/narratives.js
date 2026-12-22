@@ -43,6 +43,8 @@ function openingHint(variant, value) {
 
 function payload(kind, input) {
   const p = r.object(input, "叙事内容");
+  const wearableLine = require("./wearable-profile.js").singleLine(p.wearableLine, "腕上共振短句", 16);
+  const companion = wearableLine ? { wearableLine } : {};
   const mainAudioUrl = r.safeUrl(p.mainAudioUrl || "");
   if (kind === "letter") {
     if (!letterVariants.includes(p.variant))
@@ -62,6 +64,7 @@ function payload(kind, input) {
     if (!paragraphs.length) r.fail("INVALID_INPUT", "请添加至少一段信件内容");
     const coverMeta = normalizeCoverMeta(p.coverMeta);
     return {
+      ...companion,
       variant: p.variant,
       description: r.text(p.description || "", "说明", 2000, false),
       hintText: openingHint(p.variant, p.hintText),
@@ -88,6 +91,7 @@ function payload(kind, input) {
   const phrases = lines(p.phrases, "祝福段落");
   if (!phrases.length) r.fail("INVALID_INPUT", "请添加至少一段祝福内容");
   return {
+    ...companion,
     phrases,
     closingLines: lines(p.closingLines || [], "谢幕文字"),
     mainAudioUrl,

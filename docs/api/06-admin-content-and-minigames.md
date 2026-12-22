@@ -154,6 +154,8 @@
 | `title` | `string` | 是 | 标题（1～200 字符） |
 | `payload` | `object` | 是 | `letter` 须含 `variant`（`modern`/`classical`/`magic`/`aurora`/`editorial`/`celestial`/`celadon`/`nocturne`/`postmark`）、非空 `paragraphs`（每段含 `content`、`align`、`delayMs`、`audioUrl`）及可选 `description`、`hintText`、`backgroundImages`、`pageBackgroundUrl`、`coverImageUrl`、`coverMeta`、`mainAudioUrl`、`typingSpeedMs`；`bless` 须含非空 `phrases` 及可选 `closingLines`、`mainAudioUrl` |
 
+信件和祝福均可填写 `payload.wearableLine`，单行文本，最长 16 字符。省略、传 `null` 或留空会清除短句。超长或多行返回 `400 INVALID_INPUT`。短句只随已授权的剧情下发。
+
 信件的 `payload.hintText` 为可选字符串，最长 200 字符。省略、传 `null` 或留空（含纯空白）时，`modern`、`classical`、`magic` 保存为「点击开启信件」，其余六种样式保存为 `""`，由玩家端按样式显示默认提示。后六种样式的非空提示按原文保存。
 
 `payload.coverMeta` 为可选对象，只接受下列七个键。各项均为可选字符串，去掉首尾空白后只保存非空项。省略对象、传 `null` 或全部留空时，保存结果不含 `coverMeta`。下表中的默认文案由玩家端显示，不写入草稿。

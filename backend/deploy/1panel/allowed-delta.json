@@ -1,22 +1,58 @@
 {
   "schemaVersion": 1,
-  "verifier": "invitation-configuration-v1",
-  "newMigrationFiles": ["1797380300_invitation_configuration.js"],
-  "newCollections": [],
-  "newSchemaObjects": [
-    { "type": "table", "name": "game_retired_invitation_codes", "table": "game_retired_invitation_codes" },
-    { "type": "trigger", "name": "invitation_player_change", "table": "game_players" },
-    { "type": "trigger", "name": "invitation_retire", "table": "game_invitations" },
-    { "type": "trigger", "name": "invitation_unbind", "table": "game_invitations" }
+  "verifier": "additive-empty-collections-v1",
+  "newMigrationFiles": [
+    "1797900000_wearable.js"
   ],
-  "emptyTables": ["game_retired_invitation_codes"],
-  "invitationEvolution": {
-    "collection": "game_invitations",
-    "append": ["name", "fixedAccount", "fieldSources", "revision", "loginRevision"],
-    "initialRevision": 1,
-    "sources": {
-      "account": "player", "assignmentId": "assignment", "letterId": "homeLetter",
-      "theme": "theme", "to": "recipient", "title": "title", "note": "note", "meta": "meta", "cta": "cta"
+  "newCollections": [
+    {
+      "name": "game_wearable_activations",
+      "requirePrivate": true
+    },
+    {
+      "name": "game_wearable_profiles",
+      "requirePrivate": true
     }
-  }
+  ],
+  "newSchemaObjects": [
+    {
+      "type": "index",
+      "name": "idx_wearable_activation_history",
+      "table": "game_wearable_activations"
+    },
+    {
+      "type": "index",
+      "name": "idx_wearable_activation_window",
+      "table": "game_wearable_activations"
+    },
+    {
+      "type": "index",
+      "name": "idx_wearable_profile_player",
+      "table": "game_wearable_profiles"
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_game_wearable_activations_1",
+      "table": "game_wearable_activations"
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_game_wearable_profiles_1",
+      "table": "game_wearable_profiles"
+    },
+    {
+      "type": "table",
+      "name": "game_wearable_activations",
+      "table": "game_wearable_activations"
+    },
+    {
+      "type": "table",
+      "name": "game_wearable_profiles",
+      "table": "game_wearable_profiles"
+    }
+  ],
+  "emptyTables": [
+    "game_wearable_activations",
+    "game_wearable_profiles"
+  ]
 }

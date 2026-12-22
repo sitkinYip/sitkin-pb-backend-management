@@ -15,6 +15,23 @@ export const MINIGAME_VERIFIER = "minigame-questions-v1";
 export const HOME_LETTER_VERIFIER = "immersive-home-letters-v2";
 export const HOME_LETTER_MIGRATION = "1797292800_immersive_home_letters.js";
 const homeLetterMigrations = [HOME_LETTER_MIGRATION, "1797292900_player_auth_token_30d.js"];
+const DELIVERY_VERIFIER = "home-letter-delivery-v1";
+const deliveryMigrations = [
+  "1797380000_home_letter_delivery_audio.js",
+  "1797380100_invitation_home_letter.js",
+  "1797380200_push_home_letter_kind.js",
+];
+const deliveryEvolution = {
+  game_home_letters: {
+    append: ["deliveryScope", "triggerMode", "bgmUrl", "bgmLoop", "heroMuted"],
+    legacyScope: "lobby", legacyTrigger: "auto", legacyMuted: "immersive-video-only",
+  },
+  game_invitations: { append: ["homeLetter"], target: "game_home_letters", cascadeDelete: false },
+  game_push_deliveries: {
+    append: ["pushTitle", "pushBody"], hidden: true, max: [60, 160],
+    kindBefore: ["assignment", "inbox"], kindAfter: ["assignment", "inbox", "home_letter"],
+  },
+};
 const playerAuthEvolution = {
   collection: "game_players",
   authTokenDurationBefore: 86400,
@@ -403,8 +420,14 @@ function validateMigration(value, source) {
   if (!["required", "none"].includes(value.mode))
     fail("plan.migration.mode", "must be required or none");
   migrationFiles(value.newFiles, "plan.migration.newFiles");
-  if (![RELEASE_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER].includes(value.verifier))
+  if (![RELEASE_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER, DELIVERY_VERIFIER].includes(value.verifier))
     fail("plan.migration.verifier", "unsupported verifier");
+  if (value.verifier === DELIVERY_VERIFIER || value.newFiles.some((name) => deliveryMigrations.includes(name))) {
+    if (value.verifier !== DELIVERY_VERIFIER || value.mode !== "required" ||
+        source.requiredMigrationFiles.at(-1) !== homeLetterMigrations.at(-1) ||
+        JSON.stringify(value.newFiles) !== JSON.stringify(deliveryMigrations))
+      fail("plan.migration", "首页信投放须从玩家登录有效期迁移之后按顺序执行全部三项迁移");
+  }
   if (value.verifier === HOME_LETTER_VERIFIER || value.newFiles.some((name) => homeLetterMigrations.includes(name))) {
     if (value.verifier !== HOME_LETTER_VERIFIER || value.mode !== "required" ||
         source.requiredMigrationFiles.at(-1) !== "1797206400_archive_dates.js" ||
@@ -510,7 +533,9 @@ export function validateReleasePlan(value, options = {}) {
 }
 
 export function validateAllowedDelta(value, plan) {
-  const extraKeys = value.verifier === HOME_LETTER_VERIFIER
+  const extraKeys = value.verifier === DELIVERY_VERIFIER
+    ? ["deliveryEvolution"]
+    : value.verifier === HOME_LETTER_VERIFIER
     ? ["homeLetterEvolution", "playerAuthEvolution"]
     : value.verifier === CONTEXT_VERIFIER
     ? ["contextEvolution"]
@@ -520,8 +545,13 @@ export function validateAllowedDelta(value, plan) {
   exactKeys(value, [...ALLOWED_DELTA_KEYS, ...extraKeys], "allowedDelta");
   if (value.schemaVersion !== ALLOWED_DELTA_SCHEMA_VERSION)
     fail("allowedDelta.schemaVersion", `must be ${ALLOWED_DELTA_SCHEMA_VERSION}`);
-  if (![RELEASE_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER].includes(value.verifier))
+  if (![RELEASE_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER, DELIVERY_VERIFIER].includes(value.verifier))
     fail("allowedDelta.verifier", "unsupported verifier");
+  if (value.verifier === DELIVERY_VERIFIER &&
+      (canonicalJson(value.deliveryEvolution) !== canonicalJson(deliveryEvolution) ||
+       JSON.stringify(value.newMigrationFiles) !== JSON.stringify(deliveryMigrations) ||
+       [value.newCollections, value.newSchemaObjects, value.emptyTables].some((items) => !Array.isArray(items) || items.length)))
+    fail("allowedDelta", "首页信投放、邀请关联或通知字段与审核范围不符");
   if (value.verifier === HOME_LETTER_VERIFIER &&
       (canonicalJson(value.homeLetterEvolution) !== canonicalJson(homeLetterEvolution) ||
        canonicalJson(value.playerAuthEvolution) !== canonicalJson(playerAuthEvolution) ||
@@ -548,6 +578,8 @@ export function validateAllowedDelta(value, plan) {
     value.newMigrationFiles,
     "allowedDelta.newMigrationFiles",
   );
+  if (value.verifier !== DELIVERY_VERIFIER && newMigrationFiles.some((name) => deliveryMigrations.includes(name)))
+    fail("allowedDelta.verifier", "首页信投放迁移必须使用专属校验器");
   if (value.verifier !== HOME_LETTER_VERIFIER && newMigrationFiles.some((name) => homeLetterMigrations.includes(name)))
     fail("allowedDelta.verifier", "首页信和玩家登录有效期迁移必须使用专属校验器");
   if (!Array.isArray(value.newCollections))

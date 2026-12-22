@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
+import deliveryDelta from "../deploy/1panel/allowed-delta.home-letter-delivery.json" with { type: "json" };
 import homeDelta from "../deploy/1panel/allowed-delta.immersive-home-letters.json" with { type: "json" };
 import path from "node:path";
 import {
@@ -444,6 +445,53 @@ test("本地计划与远端校验器只接受从归档日期基线按序执行�
     assert.throws(() => validateAllowedDelta(bad, plan));
     return bad;
   });
+  checkRunnerCases(plan, homeDelta, invalidPlans, invalid);
+});
+
+test("投放校验器从玩家登录有效期基线逐项核对投放、邀请和通知变更", () => {
+  const plan = planFixture();
+  plan.source.requiredMigrationFiles = readdirSync(new URL("../pb_migrations", import.meta.url))
+    .filter((name) => name.endsWith(".js") && name <= "1797292900_player_auth_token_30d.js").sort();
+  plan.migration = { mode: "required", newFiles: deliveryDelta.newMigrationFiles, verifier: deliveryDelta.verifier };
+  assert.deepEqual(validateReleasePlan(plan), plan);
+  assert.deepEqual(validateAllowedDelta(deliveryDelta, plan), deliveryDelta);
+  const invalidPlans = [
+    (bad) => bad.source.requiredMigrationFiles.pop(),
+    (bad) => (bad.migration.mode = "none"),
+    (bad) => (bad.migration.verifier = "additive-empty-collections-v1"),
+    (bad) => bad.migration.newFiles.splice(1, 1),
+    (bad) => bad.migration.newFiles.reverse(),
+    (bad) => bad.migration.newFiles.push("1797380300_extra.js"),
+  ].map((mutate) => {
+    const bad = structuredClone(plan);
+    mutate(bad);
+    assert.throws(() => validateReleasePlan(bad));
+    return bad;
+  });
+  const invalid = [
+    (bad) => bad.newMigrationFiles.shift(),
+    (bad) => bad.newMigrationFiles.reverse(),
+    (bad) => bad.newCollections.push({ name: "other", requirePrivate: true }),
+    (bad) => bad.emptyTables.push("game_home_letters"),
+    (bad) => (bad.deliveryEvolution.game_home_letters.legacyScope = "global"),
+    (bad) => bad.deliveryEvolution.game_home_letters.append.reverse(),
+    (bad) => (bad.deliveryEvolution.game_invitations.cascadeDelete = true),
+    (bad) => (bad.deliveryEvolution.game_invitations.cascadeDelete = 0),
+    (bad) => (bad.deliveryEvolution.game_invitations.target = "game_players"),
+    (bad) => (bad.deliveryEvolution.game_push_deliveries.hidden = false),
+    (bad) => bad.deliveryEvolution.game_push_deliveries.kindAfter.reverse(),
+    (bad) => bad.deliveryEvolution.game_push_deliveries.max.pop(),
+    (bad) => delete bad.deliveryEvolution,
+  ].map((mutate) => {
+    const bad = structuredClone(deliveryDelta);
+    mutate(bad);
+    assert.throws(() => validateAllowedDelta(bad, plan));
+    return bad;
+  });
+  checkRunnerCases(plan, deliveryDelta, invalidPlans, invalid);
+});
+
+function checkRunnerCases(plan, delta, invalidPlans, invalid) {
   const check = spawnSync("python3", ["-B", "-c", `
 import json, runpy, sys
 r = runpy.run_path(sys.argv[1])
@@ -461,10 +509,10 @@ for bad in invalid_plans + invalid:
     else:
         raise AssertionError("校验器错误接受了未审核的迁移变更")
 `, path.resolve(import.meta.dirname, "../deploy/1panel/release-runner.py")], {
-    encoding: "utf8", input: JSON.stringify([plan, homeDelta, invalidPlans, invalid]),
+    encoding: "utf8", input: JSON.stringify([plan, delta, invalidPlans, invalid]),
   });
   assert.equal(check.status, 0, check.stderr);
-});
+}
 
 const minigameDelta = {
   schemaVersion: 1,

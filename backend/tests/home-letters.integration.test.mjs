@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createTestServer } from "./server.mjs";
+import deliveryDelta from "../deploy/1panel/allowed-delta.home-letter-delivery.json" with { type: "json" };
 import immersiveDelta from "../deploy/1panel/allowed-delta.immersive-home-letters.json" with { type: "json" };
 
 const migration = "1796600000_home_letters.js";
@@ -86,7 +87,78 @@ test("首页信三项前向迁移保留旧视频静音和邀请记录，不改�
     "SELECT sql FROM sqlite_master WHERE name='idx_game_push_deliveries_event'").get().sql);
   const before = index();
   const card = ok(await server.request(root + "/admin/invitations", { token: server.adminToken, method: "POST", body: { theme: "aurora" } }));
-  await server.upgradeMigrations({ restoreCopy: true, targetMigrationNames });
+  sqlite(server.dataDirectory(), (db) => {
+    db.prepare("INSERT INTO game_push_deliveries(id, kind, status) VALUES (?, 'inbox', 'discarded')")
+      .run("oldpush00000000");
+  }, false);
+  const source = summary(server.dataDirectory());
+  let rehearsal;
+  await server.upgradeMigrations({
+    restoreCopy: true, targetMigrationNames,
+    verifyRehearsal: (directory) => { rehearsal = summary(directory); },
+  });
+  const evidence = runVerifier(server.dataDirectory(), `
+import sqlite3, tempfile, os
+before, rehearsal, delta = json.load(sys.stdin)
+after = runner._sqlite_summary(sys.argv[2])
+def verify(state):
+    return runner._validate_migration_delta(before, state, delta, delta["newMigrationFiles"])
+def reject(check, code, sql):
+    try:
+        check()
+    except runner.ReleaseError as err:
+        assert err.code == code, (sql, err.code)
+    else:
+        raise AssertionError(sql)
+verify(rehearsal)
+result = verify(after)
+runner._equivalent_rehearsed_outcome(rehearsal, after, delta)
+runner._validate_post_switch_structure(after, after, delta)
+def drift(sql):
+    with tempfile.TemporaryDirectory() as temp:
+        path = os.path.join(temp, "copy.db")
+        origin = sqlite3.connect("file:" + sys.argv[2] + "?mode=ro", uri=True)
+        db = sqlite3.connect(path)
+        origin.backup(db)
+        origin.close()
+        db.execute(sql)
+        db.commit()
+        db.close()
+        return runner._sqlite_summary(path)
+for sql in [
+    "UPDATE game_home_letters SET deliveryScope='global'",
+    "UPDATE game_home_letters SET triggerMode='direct'",
+    "UPDATE game_home_letters SET bgmUrl='https://example.test/audio'",
+    "UPDATE game_home_letters SET bgmLoop=1",
+    "UPDATE game_home_letters SET heroMuted=0",
+    "UPDATE game_home_letters SET heroMuted=1",
+    "UPDATE game_invitations SET homeLetter=(SELECT id FROM game_home_letters LIMIT 1)",
+    "UPDATE game_push_deliveries SET kind='home_letter'",
+    "UPDATE game_push_deliveries SET pushTitle='early'",
+    "UPDATE game_push_deliveries SET pushBody='early'",
+]:
+    altered = drift(sql)
+    reject(lambda: verify(altered), "delta_mismatch", sql)
+    reject(lambda: runner._validate_post_switch_structure(after, altered, delta), "activation_detected", sql)
+for sql in [
+    "UPDATE game_home_letters SET title='drift'",
+    "DELETE FROM game_invitations",
+    "UPDATE game_push_deliveries SET status='failed'",
+    "DROP INDEX idx_game_push_deliveries_event",
+    "ALTER TABLE game_home_letters ADD COLUMN extra TEXT",
+    "UPDATE _collections SET listRule='' WHERE name='game_invitations'",
+    "UPDATE _collections SET updated='2000-01-01 00:00:00.000Z' WHERE name='game_home_letters'",
+    "UPDATE _collections SET fields=json_set(fields,'$[#-1].cascadeDelete',1) WHERE name='game_invitations'",
+    "UPDATE _collections SET fields=json_set(fields,'$[#-1].hidden',0) WHERE name='game_push_deliveries'",
+    "UPDATE _collections SET fields=replace(fields, 'home_letter', 'other') WHERE name='game_push_deliveries'",
+    "DELETE FROM _migrations WHERE file='1797292900_player_auth_token_30d.js'",
+]:
+    reject(lambda: verify(drift(sql)), "delta_mismatch", sql)
+runner._validate_post_switch_structure(after, drift("UPDATE game_home_letters SET title='live'"), delta)
+print(json.dumps(result))
+`, JSON.stringify([source, rehearsal, deliveryDelta]));
+  assert.equal(evidence.addedMigrationCount, 3);
+  assert.deepEqual(evidence.preservedDeliveryRows, { game_home_letters: 2, game_invitations: 1, game_push_deliveries: 1 });
   assert.equal(index(), before);
   assert.equal((await list()).supportsDelivery, true);
   const invitation = ok(await server.request(root + "/invitations/" + card.code));

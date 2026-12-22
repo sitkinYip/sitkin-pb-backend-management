@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "status": "pending",
-  "releaseId": "immersive-home-letters-20261215",
+  "releaseId": "nfc-home-letter-delivery-20261222",
   "transport": {
     "sshTarget": "root@47.120.62.73",
     "sshPort": 22
@@ -32,15 +32,15 @@
       "projectId": "101653523865742064",
       "secretHostPath": "/opt/1panel/secrets/questions-game-v1/starward-harmony-push.json",
       "secretContainerPath": "/run/secrets/starward-harmony-push.json",
-      "recordedComposeSha256": "8d39d6348d93944b9463685127a696eef0e61c92700ead7863ae41d78f1897af"
+      "recordedComposeSha256": "33dc0e06968621e41d9af260d0c96651d4c2d3291ad993640fb530d9ab0930c0"
     }
   },
   "source": {
-    "imageTag": "questions-pocketbase:0.40.1-archive-dates-20261214-amd64",
-    "imageId": "sha256:2174ff690a3b0ca827e86bcb8fb8646e78c403ff20a38fb713630af430e97541",
-    "composeSha256": "8d39d6348d93944b9463685127a696eef0e61c92700ead7863ae41d78f1897af",
-    "releaseJsonSha256": "8d4f77076a107b92334ee64243e751099935f6112da115c9e2b6035fcb72a6f2",
-    "migrationLedgerSha256": "50b076818c973b41105404203171939286b3ddb68bbaa8e8a73413799d622ba5",
+    "imageTag": "questions-pocketbase:0.40.1-immersive-home-letters-20261215-amd64",
+    "imageId": "sha256:adda2f602d956b6958f7382b8a744a8dd08a29f20ff16eb2355f31a59bb350ba",
+    "composeSha256": "33dc0e06968621e41d9af260d0c96651d4c2d3291ad993640fb530d9ab0930c0",
+    "releaseJsonSha256": "24e1fa7824e9bf01824002dc721100d0cba4770764af33b4eeb8696e3d32625f",
+    "migrationLedgerSha256": "95024fbc51c3c95827f7a349bcc29ad3f44050139bb045491e9a9c20607a62dd",
     "requiredMigrationFiles": [
       "1787788800_game_schema.js",
       "1787911200_expand_audit_diff.js",
@@ -58,21 +58,24 @@
       "1796380000_minigame_questions.js",
       "1796500000_minigame_library.js",
       "1796600000_home_letters.js",
-      "1797206400_archive_dates.js"
+      "1797206400_archive_dates.js",
+      "1797292800_immersive_home_letters.js",
+      "1797292900_player_auth_token_30d.js"
     ]
   },
   "target": {
-    "imageTag": "questions-pocketbase:0.40.1-immersive-home-letters-20261215-amd64",
+    "imageTag": "questions-pocketbase:0.40.1-nfc-home-letter-delivery-20261222-amd64",
     "pocketbaseVersion": "0.40.1",
     "platform": "linux/amd64"
   },
   "migration": {
     "mode": "required",
     "newFiles": [
-      "1797292800_immersive_home_letters.js",
-      "1797292900_player_auth_token_30d.js"
+      "1797380000_home_letter_delivery_audio.js",
+      "1797380100_invitation_home_letter.js",
+      "1797380200_push_home_letter_kind.js"
     ],
-    "verifier": "immersive-home-letters-v2"
+    "verifier": "home-letter-delivery-v1"
   },
   "verification": {
     "healthUrl": "https://api.sitkin.top/api/health",
@@ -144,6 +147,14 @@
       },
       {
         "path": "/api/questions/v1/mailbox/session-clues/000000000000000",
+        "expectedStatus": 401
+      },
+      {
+        "path": "/api/questions/v1/home-letters/global",
+        "expectedStatus": 401
+      },
+      {
+        "path": "/api/questions/v1/home-letters/000000000000000",
         "expectedStatus": 401
       }
     ]

@@ -51,7 +51,13 @@
 
 verifier `additive-empty-collections-v1` 仍只支持没有新迁移，或只新增发布时为空且规则保持私有的新集合及其 schema object。
 
-本轮首页信和玩家登录有效期共用 `immersive-home-letters-v2` 及 `backend/deploy/1panel/allowed-delta.immersive-home-letters.json`。计划必须为 `mode=required`，源项目迁移以 `1797206400_archive_dates.js` 结尾，按顺序且仅追加 `1797292800_immersive_home_letters.js`、`1797292900_player_auth_token_30d.js`。不得拆发、沿用旧版单迁移声明或执行降级迁移。
+本轮 NFC 邀请与首页信投放使用 `home-letter-delivery-v1` 及 `backend/deploy/1panel/allowed-delta.home-letter-delivery.json`。源项目迁移末项固定为 `1797292900_player_auth_token_30d.js`。计划必须为 `mode=required`，仅按顺序追加 `1797380000_home_letter_delivery_audio.js`、`1797380100_invitation_home_letter.js`、`1797380200_push_home_letter_kind.js`。本地与服务端均拒绝拆分、调序或换用通用校验器。
+
+- 对 `game_home_letters`、`game_invitations` 和 `game_push_deliveries` 检查私有规则、字段顺序、限制、关联目标、SQLite 追加列定义和旧列逐行摘要。通知类型仅允许在原两项后追加 `home_letter`，新增文案字段必须隐藏。邀请只允许单选关联至当前首页信集合，禁止级联删除。
+- 仅忽略三个集合合法且未回退的保存时间。只允许这三张表和 `_collections` 的已有索引刷新统计值，其他统计遵循原通用校验。所有旧列、规则、索引、玩家配置、回执、历史迁移均保持不变。
+- 迁移、演练和切换后逐次确认原信为 `lobby/auto`，背景音为空且不循环，只有沉浸式视频静音。邀请关联为空，未生成首页信通知，通知自定义文案为空。保持这些限制至定稿。恢复流量后仍允许正常业务写入，旧行业务摘要仅在停写期间要求不变。
+
+上一版首页信和玩家登录有效期共用 `immersive-home-letters-v2` 及 `backend/deploy/1panel/allowed-delta.immersive-home-letters.json`。计划必须为 `mode=required`，源项目迁移以 `1797206400_archive_dates.js` 结尾，按顺序且仅追加 `1797292800_immersive_home_letters.js`、`1797292900_player_auth_token_30d.js`。不得拆发、沿用旧版单迁移声明或执行降级迁移。
 
 - 首页信仅扩展 `game_home_letters.template` 正则并在末尾追加可选布尔字段 `hideTitle`，SQLite 列定义固定为 `"hideTitle" BOOLEAN DEFAULT FALSE NOT NULL`。首页信和回执集合保持私有，旧列的行摘要和回执不变。演练、迁移及切换后核验均要求没有 `immersive` 记录且全部 `hideTitle` 为假，验收完成前不要创建沉浸草稿。
 - `game_players` 仅把 `_collections.options` 内 `authToken.duration` 从 `86400` 调整为 `2592000`，集合 `updated` 须合法且严格递增。`game_admins` 保持 `86400`，集合整行不变。账号行、密钥、规则、字段、索引及历史账本不得改变。新签发的玩家令牌随服务恢复即使用 30 天有效期，既有令牌不会延期；仅回退镜像不会撤销此配置。

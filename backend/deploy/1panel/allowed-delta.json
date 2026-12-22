@@ -1,29 +1,53 @@
 {
   "schemaVersion": 1,
-  "verifier": "immersive-home-letters-v2",
+  "verifier": "home-letter-delivery-v1",
   "newMigrationFiles": [
-    "1797292800_immersive_home_letters.js",
-    "1797292900_player_auth_token_30d.js"
+    "1797380000_home_letter_delivery_audio.js",
+    "1797380100_invitation_home_letter.js",
+    "1797380200_push_home_letter_kind.js"
   ],
   "newCollections": [],
   "newSchemaObjects": [],
   "emptyTables": [],
-  "homeLetterEvolution": {
-    "collection": "game_home_letters",
-    "templateBefore": "^(welcome|invitation|announcement)$",
-    "templateAfter": "^(welcome|invitation|announcement|immersive)$",
-    "append": {
-      "name": "hideTitle",
-      "type": "bool",
-      "required": false,
-      "default": false
+  "deliveryEvolution": {
+    "game_home_letters": {
+      "append": [
+        "deliveryScope",
+        "triggerMode",
+        "bgmUrl",
+        "bgmLoop",
+        "heroMuted"
+      ],
+      "legacyScope": "lobby",
+      "legacyTrigger": "auto",
+      "legacyMuted": "immersive-video-only"
+    },
+    "game_invitations": {
+      "append": [
+        "homeLetter"
+      ],
+      "target": "game_home_letters",
+      "cascadeDelete": false
+    },
+    "game_push_deliveries": {
+      "append": [
+        "pushTitle",
+        "pushBody"
+      ],
+      "hidden": true,
+      "max": [
+        60,
+        160
+      ],
+      "kindBefore": [
+        "assignment",
+        "inbox"
+      ],
+      "kindAfter": [
+        "assignment",
+        "inbox",
+        "home_letter"
+      ]
     }
-  },
-  "playerAuthEvolution": {
-    "collection": "game_players",
-    "authTokenDurationBefore": 86400,
-    "authTokenDurationAfter": 2592000,
-    "adminCollection": "game_admins",
-    "adminAuthTokenDuration": 86400
   }
 }

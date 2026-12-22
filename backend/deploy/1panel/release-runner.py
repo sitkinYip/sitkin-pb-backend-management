@@ -68,7 +68,7 @@ PLAYER_AUTH_EVOLUTION = {
     "adminCollection": "game_admins",
     "adminAuthTokenDuration": 86400,
 }
-DELIVERY_VERIFIER = "home-letter-delivery-v1"
+DELIVERY_VERIFIER = "home-letter-delivery-v2"
 DELIVERY_MIGRATIONS = [
     "1797380000_home_letter_delivery_audio.js",
     "1797380100_invitation_home_letter.js",
@@ -83,6 +83,11 @@ DELIVERY_EVOLUTION = {
     "game_push_deliveries": {
         "append": ["pushTitle", "pushBody"], "hidden": True, "max": [60, 160],
         "kindBefore": ["assignment", "inbox"], "kindAfter": ["assignment", "inbox", "home_letter"],
+        "staleStatisticsWhenEmpty": [
+            "idx_game_push_deliveries_event",
+            "idx_game_push_deliveries_expiry",
+            "idx_game_push_deliveries_ready",
+        ],
     },
 }
 DELIVERY_STAT_TABLES = ("_collections", "game_home_letters", "game_invitations", "game_push_deliveries")
@@ -4045,7 +4050,7 @@ def _run_serve_cycle(plan, name, data_path, timeout):
     }
 
 
-def _validate_sqlite_stat1_delta(before, after, refresh_tables=()):
+def _validate_sqlite_stat1_delta(before, after, refresh_tables=(), delivery_upgrade=False):
     def keyed(summary):
         rows = summary.get("sqliteStat1")
         _require(isinstance(rows, list), "delta_mismatch", "SQLite statistics evidence is missing or invalid.")
@@ -4076,11 +4081,17 @@ def _validate_sqlite_stat1_delta(before, after, refresh_tables=()):
 
     before_rows = keyed(before)
     after_rows = keyed(after)
-    _require(
-        set(before_rows).issubset(set(after_rows)),
-        "delta_mismatch",
-        "Migration removed an existing SQLite statistics row.",
-    )
+    removed = set(before_rows) - set(after_rows)
+    if removed:
+        # Rebuilding secondary indexes on an empty PocketBase collection removes
+        # their pre-existing planner statistics. Never exempt the PK or a live row.
+        table = "game_push_deliveries"
+        expected = {(table, name) for name in DELIVERY_EVOLUTION[table]["staleStatisticsWhenEmpty"]}
+        _require(delivery_upgrade and removed == expected
+                 and all(s["tables"][table]["rowCount"] == 0 for s in (before, after))
+                 and all(expected.issubset({(obj["table"], obj["name"]) for obj in s["schemaObjects"]
+                                            if obj["type"] == "index"}) for s in (before, after)),
+                 "delta_mismatch", "Migration removed an existing SQLite statistics row.")
     known_indexes = {
         (item["table"], item["name"])
         for item in after["schemaObjects"]
@@ -4088,7 +4099,7 @@ def _validate_sqlite_stat1_delta(before, after, refresh_tables=()):
     }
     refreshed = []
     for key, digest in before_rows.items():
-        if after_rows[key] != digest:
+        if key not in removed and after_rows[key] != digest:
             _require(key[0] in refresh_tables and key in known_indexes,
                      "delta_mismatch", "迁移刷新了未经批准的 SQLite 索引统计。",
                      {"table": key[0], "index": key[1]})
@@ -4106,6 +4117,7 @@ def _validate_sqlite_stat1_delta(before, after, refresh_tables=()):
         )
     return {
         "refreshed": refreshed,
+        "removed": sorted(removed),
         "addedCount": len(added),
         "addedKeysSha256": _sha256_json(
             [{"table": key[0], "index": key[1]} for key in added]
@@ -4135,7 +4147,9 @@ def _validate_additive_delta(before, after, delta, planned_new_files, refresh_ta
     expected_new_tables = sorted(item["name"] for item in delta["newSchemaObjects"] if item["type"] == "table")
     actual_new_tables = sorted(set(after_tables) - set(before_tables))
     _require(actual_new_tables == expected_new_tables, "delta_mismatch", "Migration table additions differ from the allowed delta.")
-    sqlite_stat1_evidence = _validate_sqlite_stat1_delta(before, after, refresh_tables)
+    sqlite_stat1_evidence = _validate_sqlite_stat1_delta(
+        before, after, refresh_tables, delivery_upgrade=delta.get("verifier") == DELIVERY_VERIFIER
+    )
     for table in before_tables:
         if table in ("_migrations", "_collections", "sqlite_stat1"):
             continue
@@ -4183,6 +4197,8 @@ def _validate_additive_delta(before, after, delta, planned_new_files, refresh_ta
         "addedSqliteStatisticCount": sqlite_stat1_evidence["addedCount"],
         "addedSqliteStatisticKeysSha256": sqlite_stat1_evidence["addedKeysSha256"],
     }
+    if delta.get("verifier") == DELIVERY_VERIFIER:
+        result["removedStaleStatistics"] = sqlite_stat1_evidence["removed"]
     if refresh_tables:
         refreshed = sqlite_stat1_evidence["refreshed"]
         result.update({"refreshedSqliteStatisticCount": len(refreshed),

@@ -455,6 +455,12 @@ test("投放校验器从玩家登录有效期基线逐项核对投放、邀请�
   plan.migration = { mode: "required", newFiles: deliveryDelta.newMigrationFiles, verifier: deliveryDelta.verifier };
   assert.deepEqual(validateReleasePlan(plan), plan);
   assert.deepEqual(validateAllowedDelta(deliveryDelta, plan), deliveryDelta);
+  const historical = structuredClone(plan);
+  historical.migration.verifier = "home-letter-delivery-v1";
+  assert.throws(() => validateReleasePlan(historical));
+  assert.deepEqual(validateReleasePlan(historical, { frozenStatus: true }), historical);
+  historical.migration.newFiles.pop();
+  assert.throws(() => validateReleasePlan(historical, { frozenStatus: true }));
   const invalidPlans = [
     (bad) => bad.source.requiredMigrationFiles.pop(),
     (bad) => (bad.migration.mode = "none"),
@@ -481,6 +487,8 @@ test("投放校验器从玩家登录有效期基线逐项核对投放、邀请�
     (bad) => (bad.deliveryEvolution.game_push_deliveries.hidden = false),
     (bad) => bad.deliveryEvolution.game_push_deliveries.kindAfter.reverse(),
     (bad) => bad.deliveryEvolution.game_push_deliveries.max.pop(),
+    (bad) => bad.deliveryEvolution.game_push_deliveries.staleStatisticsWhenEmpty.push("sqlite_autoindex_game_push_deliveries_1"),
+    (bad) => delete bad.deliveryEvolution.game_push_deliveries.staleStatisticsWhenEmpty,
     (bad) => delete bad.deliveryEvolution,
   ].map((mutate) => {
     const bad = structuredClone(deliveryDelta);

@@ -15,7 +15,7 @@ export const MINIGAME_VERIFIER = "minigame-questions-v1";
 export const HOME_LETTER_VERIFIER = "immersive-home-letters-v2";
 export const HOME_LETTER_MIGRATION = "1797292800_immersive_home_letters.js";
 const homeLetterMigrations = [HOME_LETTER_MIGRATION, "1797292900_player_auth_token_30d.js"];
-const DELIVERY_VERIFIER = "home-letter-delivery-v1";
+const DELIVERY_VERIFIER = "home-letter-delivery-v2";
 const deliveryMigrations = [
   "1797380000_home_letter_delivery_audio.js",
   "1797380100_invitation_home_letter.js",
@@ -30,6 +30,11 @@ const deliveryEvolution = {
   game_push_deliveries: {
     append: ["pushTitle", "pushBody"], hidden: true, max: [60, 160],
     kindBefore: ["assignment", "inbox"], kindAfter: ["assignment", "inbox", "home_letter"],
+    staleStatisticsWhenEmpty: [
+      "idx_game_push_deliveries_event",
+      "idx_game_push_deliveries_expiry",
+      "idx_game_push_deliveries_ready",
+    ],
   },
 };
 const playerAuthEvolution = {
@@ -415,15 +420,18 @@ function validateTarget(value, source, releaseId, options) {
     fail("plan.target.pocketbaseVersion", "does not match the pinned runtime");
 }
 
-function validateMigration(value, source) {
+function validateMigration(value, source, options) {
   exactKeys(value, ["mode", "newFiles", "verifier"], "plan.migration");
   if (!["required", "none"].includes(value.mode))
     fail("plan.migration.mode", "must be required or none");
   migrationFiles(value.newFiles, "plan.migration.newFiles");
-  if (![RELEASE_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER, DELIVERY_VERIFIER].includes(value.verifier))
+  // v1 remains readable with its own frozen executor for incident status only.
+  const delivery = value.verifier === DELIVERY_VERIFIER ||
+    (options.frozenStatus === true && value.verifier === "home-letter-delivery-v1");
+  if (!delivery && ![RELEASE_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER].includes(value.verifier))
     fail("plan.migration.verifier", "unsupported verifier");
-  if (value.verifier === DELIVERY_VERIFIER || value.newFiles.some((name) => deliveryMigrations.includes(name))) {
-    if (value.verifier !== DELIVERY_VERIFIER || value.mode !== "required" ||
+  if (delivery || value.newFiles.some((name) => deliveryMigrations.includes(name))) {
+    if (!delivery || value.mode !== "required" ||
         source.requiredMigrationFiles.at(-1) !== homeLetterMigrations.at(-1) ||
         JSON.stringify(value.newFiles) !== JSON.stringify(deliveryMigrations))
       fail("plan.migration", "首页信投放须从玩家登录有效期迁移之后按顺序执行全部三项迁移");
@@ -526,7 +534,7 @@ export function validateReleasePlan(value, options = {}) {
   validateProduction(value.production, value.server);
   validateSource(value.source);
   validateTarget(value.target, value.source, value.releaseId, options);
-  validateMigration(value.migration, value.source);
+  validateMigration(value.migration, value.source, options);
   validateVerification(value.verification);
   validateActivation(value.activation);
   return structuredClone(value);

@@ -125,7 +125,7 @@ function deepFreeze(value) {
   return value;
 }
 
-export function normalizeDeploymentPlan(input) {
+export function normalizeDeploymentPlan(input, { frozenStatus = false } = {}) {
   const plan = requireObject(input, "deployment-plan.json");
   requireCondition(
     plan.schemaVersion === PLAN_SCHEMA_VERSION,
@@ -158,7 +158,7 @@ export function normalizeDeploymentPlan(input) {
       migration: plan.migration,
       verification: plan.verification,
       activation: plan.activation,
-    });
+    }, { frozenStatus });
   } catch (error) {
     throw new ReleaseCliError(
       error instanceof Error
@@ -577,7 +577,7 @@ export async function loadReleaseContext(
       );
     }
   } else {
-    plan = normalizeDeploymentPlan(parsedPlan);
+    plan = normalizeDeploymentPlan(parsedPlan, { frozenStatus: options.command === "status" });
   }
   if (plan.schemaVersion === PLAN_SCHEMA_VERSION)
     requireCondition(

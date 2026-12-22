@@ -51,10 +51,10 @@
 
 verifier `additive-empty-collections-v1` 仍只支持没有新迁移，或只新增发布时为空且规则保持私有的新集合及其 schema object。
 
-本轮 NFC 邀请与首页信投放使用 `home-letter-delivery-v1` 及 `backend/deploy/1panel/allowed-delta.home-letter-delivery.json`。源项目迁移末项固定为 `1797292900_player_auth_token_30d.js`。计划必须为 `mode=required`，仅按顺序追加 `1797380000_home_letter_delivery_audio.js`、`1797380100_invitation_home_letter.js`、`1797380200_push_home_letter_kind.js`。本地与服务端均拒绝拆分、调序或换用通用校验器。
+本轮 NFC 邀请与首页信投放使用 `home-letter-delivery-v2` 及 `backend/deploy/1panel/allowed-delta.home-letter-delivery.json`。源项目迁移末项固定为 `1797292900_player_auth_token_30d.js`。计划必须为 `mode=required`，仅按顺序追加 `1797380000_home_letter_delivery_audio.js`、`1797380100_invitation_home_letter.js`、`1797380200_push_home_letter_kind.js`。本地与服务端均拒绝拆分、调序或换用通用校验器。
 
 - 对 `game_home_letters`、`game_invitations` 和 `game_push_deliveries` 检查私有规则、字段顺序、限制、关联目标、SQLite 追加列定义和旧列逐行摘要。通知类型仅允许在原两项后追加 `home_letter`，新增文案字段必须隐藏。邀请只允许单选关联至当前首页信集合，禁止级联删除。
-- 仅忽略三个集合合法且未回退的保存时间。只允许这三张表和 `_collections` 的已有索引刷新统计值，其他统计遵循原通用校验。所有旧列、规则、索引、玩家配置、回执、历史迁移均保持不变。
+- 仅忽略三个集合合法且未回退的保存时间。只允许这三张表和 `_collections` 的已有索引刷新统计值，仅当投递表迁移前后均为空且索引定义完全一致时，允许 `idx_game_push_deliveries_event`、`idx_game_push_deliveries_expiry`、`idx_game_push_deliveries_ready` 三条过期统计一并消失，记录被清理的统计键。不能删除主键统计。副本与正式迁移统计键必须相同。其他统计遵循原通用校验。所有旧列、规则、索引、玩家配置、回执、历史迁移均保持不变。
 - 迁移、演练和切换后逐次确认原信为 `lobby/auto`，背景音为空且不循环，只有沉浸式视频静音。邀请关联为空，未生成首页信通知，通知自定义文案为空。保持这些限制至定稿。恢复流量后仍允许正常业务写入，旧行业务摘要仅在停写期间要求不变。
 
 上一版首页信和玩家登录有效期共用 `immersive-home-letters-v2` 及 `backend/deploy/1panel/allowed-delta.immersive-home-letters.json`。计划必须为 `mode=required`，源项目迁移以 `1797206400_archive_dates.js` 结尾，按顺序且仅追加 `1797292800_immersive_home_letters.js`、`1797292900_player_auth_token_30d.js`。不得拆发、沿用旧版单迁移声明或执行降级迁移。
@@ -200,6 +200,14 @@ pnpm release:pocketbase status \
 `status` 不需要再次上传 bundle。phase 已前进但 stage/active marker 尚未持久删除，仍按结果未知处理；控制器不会把这个极短崩溃窗口误报成成功。只在它明确显示前一阶段成功、没有 `inFlight`、没有任何未决 marker 且 `nextOperation` 与计划一致时，才重新发起下一次 `deploy`。`recorded` 也不是无条件快路：状态读取会重新核对 finalize intent/commit、当前根 `release.json`、根 `SHA256SUMS` 及清单中的每个成员，记录后发生漂移会保守报告闭锁。
 
 任一异常都会进入 `blocked` 或保留结果未知标记。程序不会自动重试 migration、删除容器/表/账本、运行 migration down、恢复旧快照或回退镜像。此时保持停写，保存 state、事件、systemd journal、当前数据库/Compose/容器证据，按 `docs/backend-release-safety.md` 单独审查恢复方案。生产已经恢复流量或产生新业务写入后，旧备份不能覆盖当前库。
+
+### 已明确失败的备份与副本诊断
+
+先运行同批冻结包的 `status`。如果结果未知、阶段不是 `blocked` 或无法核对状态、事件链及标记，保留现场。只有 `lastSafePhase=prepared`、`operation=backup`、`outcome=failed`、没有进入切换且故障证据匹配，才使用下列独立故障工具。二者都复用现有专用连接、校验当前 Git HEAD 的故障脚本并加载原包的冻结执行器。对历史 `home-letter-delivery-v1`，发布控制器仅允许用同批执行器查询状态。
+
+- `node backend/scripts/inspect-blocked-backup.mjs` 接受与 `status` 相同的参数。将输出保存到私有目录，检查源库、镜像、账本、Compose、文件清单及副本差异。可在参数最前加 `--replica-summary <私有目录下的新文件>`，只从已退出且未进入启动验证的独立迁移副本提取摘要，供本机复核。禁止将这些材料提交到版本库。
+- 仅当副本差异检查明确失败且正式库未改变时，按[故障恢复规范](backend-release-safety.md)另行审批原容器启动。经人工确认才可使用 `node backend/scripts/recover-backup-source.mjs <停服前的 prepared 预检报告> <停服后的只读故障报告>` 并追加相同的 `status` 参数。在交互确认后重新检查停服时间、原容器身份、工作进程、状态锁、摘要、目录文件及数据库占用。只有完全匹配才启动原有容器一次。不会恢复旧快照、修改发布状态、移除标记或继续迁移。
+- 启动后独立验证原版本健康与匿名认证边界。失败状态的 `running` 可能仅表示未决标记仍在，`trafficMayHaveResumed` 也只记录原发布执行器的判断。恢复原容器后应以实际容器、网络及故障记录为准，禁止旧快照覆盖现库。如启动结果未知，不得重复提交启动动作。
 
 ## 完成不等于全部发布
 

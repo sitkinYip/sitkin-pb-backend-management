@@ -1,11 +1,11 @@
 # NFC 邀请与首页信投放增量升级操作单
 
 <!-- release-status: pending -->
-<!-- release-id: nfc-home-letter-delivery-20261222 -->
+<!-- release-id: nfc-home-letter-delivery-20261222-r2 -->
 <!-- source-image: questions-pocketbase:0.40.1-immersive-home-letters-20261215-amd64 -->
-<!-- target-image: questions-pocketbase:0.40.1-nfc-home-letter-delivery-20261222-amd64 -->
+<!-- target-image: questions-pocketbase:0.40.1-nfc-home-letter-delivery-20261222-r2-amd64 -->
 
-**待执行。** 本单只适用于 `questions-game-v1` 和本批冻结制品。禁止用它确认其他版本、修改反向代理、创建内容、绑定生产邀请、向玩家发送通知或发布客户端。
+**待执行。** 首版在副本阶段因空投递表索引统计消失而闭锁，禁止继续首版。此次另行盘点、核准维护窗口并建立新发布。首版未决标记须按独立故障处置流程完成审查与归档后方可进入新发布。 本单只适用于 `questions-game-v1` 和本批冻结制品。禁止用它确认其他版本、修改反向代理、创建内容、绑定生产邀请、向玩家发送通知或发布客户端。
 
 ## 盘点与目标
 
@@ -17,11 +17,11 @@
 
 ## 允许差异
 
-仅允许 `home-letter-delivery-v1` 与同批 `allowed-delta.json` 声明的三项前向迁移，按下列顺序各执行一次。预期账本 30 条，其中项目迁移 22 条，仍为 52 个集合和 57 张表。
+仅允许 `home-letter-delivery-v2` 与同批 `allowed-delta.json` 声明的三项前向迁移，按下列顺序各执行一次。预期账本 30 条，其中项目迁移 22 条，仍为 52 个集合和 57 张表。
 
 1. `1797380000_home_letter_delivery_audio.js` 为原有信件追加投放和音频配置。原信仅在大厅自动展示，背景音地址为空且不循环。仅沉浸式视频沿用静音。
 2. `1797380100_invitation_home_letter.js` 追加可选的单信关联，不级联删除。既有邀请关联为空，原场次不变。
-3. `1797380200_push_home_letter_kind.js` 仅扩展通知类型并追加两个隐藏文案字段。历史任务保持原类型和状态，新增文案为空，投递唯一索引不变。
+3. `1797380200_push_home_letter_kind.js` 仅扩展通知类型并追加两个隐藏文案字段。历史任务保持原类型和状态，新增文案为空，投递唯一索引不变。仅在投递表前后都为空且全部索引定义不变时，允许原有 event、expiry、ready 三项次级索引统计一并消失。演练和正式迁移的统计键仍须一致。
 
 三个集合保持私有，逐表核对既有列、索引、规则、回执、账号、历史账本和行摘要。仅允许[专用校验器](../../../docs/pocketbase-release-program.md)声明的变化。定稿前禁止新投放配置、邀请关联和首页信推送任务。
 

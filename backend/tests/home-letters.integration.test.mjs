@@ -172,6 +172,69 @@ print(json.dumps(result))
   });
 });
 
+test("首页信三项迁移只允许空投递表重建次级索引时清理三条过期统计", timeout, async (t) => {
+  const previous = await migrationNames("1797292900_player_auth_token_30d.js");
+  const server = await createTestServer({ migrationNames: previous });
+  t.after(() => server.stop());
+  sqlite(server.dataDirectory(), (db) => {
+    db.exec(`
+      INSERT INTO game_push_deliveries(id, kind, status) VALUES ('stale0000000000', 'inbox', 'discarded');
+      ANALYZE game_push_deliveries;
+      DELETE FROM game_push_deliveries;
+    `);
+  }, false);
+  const before = summary(server.dataDirectory());
+  assert.equal(before.tables.game_push_deliveries.rowCount, 0);
+  assert.equal(before.sqliteStat1.filter((item) => item.table === "game_push_deliveries").length, 4);
+  let rehearsal;
+  await server.upgradeMigrations({
+    restoreCopy: true, targetMigrationNames: [...previous, ...deliveryDelta.newMigrationFiles],
+    verifyRehearsal: (dir) => { rehearsal = summary(dir); },
+  });
+  const evidence = runVerifier(server.dataDirectory(), `
+import copy
+before, rehearsal, delta = json.load(sys.stdin)
+after = runner._sqlite_summary(sys.argv[2])
+def verify(old, new):
+    return runner._validate_migration_delta(old, new, delta, delta["newMigrationFiles"])
+def reject(fn, code):
+    try:
+        fn()
+    except runner.ReleaseError as err:
+        assert err.code == code, err.code
+    else:
+        raise AssertionError("unexpected statistic or schema change was allowed")
+result = verify(before, after)
+assert result["removedStaleStatistics"] == verify(before, rehearsal)["removedStaleStatistics"]
+runner._equivalent_rehearsed_outcome(rehearsal, after, delta)
+runner._validate_post_switch_structure(after, after, delta)
+reject(lambda: runner._validate_sqlite_stat1_delta(before, after), "delta_mismatch")
+table = "game_push_deliveries"
+def prune(s, index):
+    s["sqliteStat1"].remove(next(item for item in s["sqliteStat1"] if item["index"] == index))
+    s["tables"]["sqlite_stat1"]["rowCount"] -= 1
+bad = copy.deepcopy(after)
+prune(bad, "sqlite_autoindex_game_push_deliveries_1")
+reject(lambda: verify(before, bad), "delta_mismatch")
+bad = copy.deepcopy(before)
+prune(bad, "idx_game_push_deliveries_event")
+reject(lambda: verify(bad, after), "delta_mismatch")
+bad = copy.deepcopy(after)
+bad["schemaObjects"] = [item for item in bad["schemaObjects"] if item["name"] != "idx_game_push_deliveries_event"]
+reject(lambda: verify(before, bad), "delta_mismatch")
+bad = copy.deepcopy(before)
+bad["tables"][table]["rowCount"] = 1
+reject(lambda: runner._validate_sqlite_stat1_delta(bad, after, delivery_upgrade=True), "delta_mismatch")
+bad = copy.deepcopy(after)
+bad["sqliteStat1"].append(next(item for item in before["sqliteStat1"] if item["index"] == "idx_game_push_deliveries_ready"))
+bad["tables"]["sqlite_stat1"]["rowCount"] += 1
+reject(lambda: runner._equivalent_rehearsed_outcome(rehearsal, bad, delta), "migration_outcome_mismatch")
+print(json.dumps(result))
+`, JSON.stringify([before, rehearsal, deliveryDelta]));
+  assert.deepEqual(evidence.removedStaleStatistics,
+    deliveryDelta.deliveryEvolution.game_push_deliveries.staleStatisticsWhenEmpty.map((index) => ["game_push_deliveries", index]));
+});
+
 test("归档日期基线双迁移：独立演练与实际升级均保留账号、首页信和回执，激活后按能力投放", timeout, async (context) => {
   const files = await migrationNames("1797206400_archive_dates.js");
   assert.deepEqual(await migrationNames(immersiveDelta.newMigrationFiles.at(-1)), [...files, ...immersiveDelta.newMigrationFiles]);

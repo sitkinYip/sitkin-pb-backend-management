@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "status": "pending",
-  "releaseId": "nfc-home-letter-delivery-20261222",
+  "releaseId": "nfc-home-letter-delivery-20261222-r2",
   "transport": {
     "sshTarget": "root@47.120.62.73",
     "sshPort": 22
@@ -64,7 +64,7 @@
     ]
   },
   "target": {
-    "imageTag": "questions-pocketbase:0.40.1-nfc-home-letter-delivery-20261222-amd64",
+    "imageTag": "questions-pocketbase:0.40.1-nfc-home-letter-delivery-20261222-r2-amd64",
     "pocketbaseVersion": "0.40.1",
     "platform": "linux/amd64"
   },
@@ -75,7 +75,7 @@
       "1797380100_invitation_home_letter.js",
       "1797380200_push_home_letter_kind.js"
     ],
-    "verifier": "home-letter-delivery-v1"
+    "verifier": "home-letter-delivery-v2"
   },
   "verification": {
     "healthUrl": "https://api.sitkin.top/api/health",

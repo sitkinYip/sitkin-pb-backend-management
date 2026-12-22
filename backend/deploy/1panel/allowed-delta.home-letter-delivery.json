@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "verifier": "home-letter-delivery-v1",
+  "verifier": "home-letter-delivery-v2",
   "newMigrationFiles": [
     "1797380000_home_letter_delivery_audio.js",
     "1797380100_invitation_home_letter.js",
@@ -47,6 +47,11 @@
         "assignment",
         "inbox",
         "home_letter"
+      ],
+      "staleStatisticsWhenEmpty": [
+        "idx_game_push_deliveries_event",
+        "idx_game_push_deliveries_expiry",
+        "idx_game_push_deliveries_ready"
       ]
     }
   }

@@ -20,7 +20,8 @@ PLAYER = {"id": "demo-player", "account": ACCOUNT, "displayName": "虚拟玩家"
           "status": "active", "level": {"order": 1}, "totalXp": 0}
 TASK = {"id": ASSIGNMENT, "player": PLAYER["id"], "status": "assigned",
         "sessionStatus": "published", "title": "虚拟场次的长标题" * 8, "endsAt": ""}
-LETTER = {"id": "Letter_Id-1", "title": "已发布的首页信" * 8, "status": "published",
+# The .cn direct card now reaches 451 bytes, the first 85-module QR at level M.
+LETTER = {"id": "Letter_Id-01", "title": "已发布的首页信" * 8, "status": "published",
           "audienceType": "selected", "recipientIds": [PLAYER["id"]]}
 ADMIN = {"id": "demo-admin", "collectionName": "game_admins", "displayName": "本地验收"}
 TOKEN = "demo." + base64.urlsafe_b64encode(b'{"exp":4102444800}').decode().strip("=") + ".demo"
@@ -237,6 +238,9 @@ def exercise(browser, width, height, theme):
     uri = link.input_value()
     assert uri.startswith("https://starward.sitkin.cn/nfc/invite?v=1&")
     assert uri.endswith("assignmentId=" + ASSIGNMENT + "&letterId=" + LETTER["id"])
+    assert 451 <= len(uri.encode()) <= 480
+    expect(dialog.locator(".ant-qrcode svg")).to_be_visible()
+    expect(dialog.get_by_text("NTAG216", exact=False)).to_have_count(0)
     assert f"占 {len(uri.encode())} 个 UTF-8 字节" in dialog.inner_text()
     assert page.evaluate("window.testCopy === undefined")
     dialog.get_by_role("button", name="复制链接").click()
@@ -316,7 +320,7 @@ def exercise(browser, width, height, theme):
     dialog.get_by_label("主标题（可选）", exact=True).fill("短链验收邀请")
     dialog.get_by_label("专属寄语（可选）", exact=True).fill("欢迎观星")
     field.fill(PASSWORD)
-    save = dialog.get_by_role("button", name="保存并生成链接", exact=True)
+    save = dialog.get_by_role("button", name=re.compile(r"^(loading )?保存并生成链接$"))
     check_layout(page, dialog, "保存并生成链接")
     save.click()
     expect(link).to_be_visible()

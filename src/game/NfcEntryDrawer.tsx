@@ -141,6 +141,9 @@ function NfcResult({ link, shortTheme }: { link: string; shortTheme?: CustomInvi
   const isShort = isCustom && params.has("id");
   const hasPassword = params.has("initialPassword");
   const bytes = utf8ByteLength(link);
+  // Above 331 bytes a level-M QR has at least 73 modules. Give dense codes
+  // the drawer width and whole-pixel SVG sizing independently of card capacity.
+  const denseQr = bytes > 331;
   const longLink = bytes > 480;
   const included = [
     isShort || params.has("code") ? "邀请短码" : isCustom && "视觉风格",
@@ -216,9 +219,9 @@ function NfcResult({ link, shortTheme }: { link: string; shortTheme?: CustomInvi
       )}
       <QRCode
         value={link}
-        type={longLink ? "svg" : "canvas"}
-        size={longLink ? 512 : 224}
-        style={longLink ? { width: "100%", height: "auto" } : undefined}
+        type={denseQr ? "svg" : "canvas"}
+        size={denseQr ? 512 : 224}
+        style={denseQr ? { width: "100%", height: "auto" } : undefined}
         color="#000000"
         bgColor="#ffffff"
         aria-label="邀请链接二维码"

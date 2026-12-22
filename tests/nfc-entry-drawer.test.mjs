@@ -677,6 +677,7 @@ test("capacity advice starts above 480 UTF-8 bytes, and validation removes stale
   await fill(note, inviteField("note"));
   await click(button("生成链接"));
   assert.equal(Buffer.byteLength(link().value), 480);
+  assert.ok(drawer().querySelector(".ant-qrcode svg"));
   assert.ok(!drawer().textContent.includes("NTAG216"));
   await fill(note + "A", inviteField("note"));
   assert.equal(preview(), null);
@@ -710,7 +711,7 @@ test("close, player switch, logout and unmount discard every custom field, passw
     }
     await click(radio("frost"));
     await generate(taskId);
-    assert.ok(drawer().querySelector("canvas"));
+    assert.ok(drawer().querySelector(".ant-qrcode"));
     assert.equal(preview(), null);
   }
   await click(playerButton("alpha"));

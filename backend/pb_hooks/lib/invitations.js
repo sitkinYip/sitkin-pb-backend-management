@@ -13,7 +13,7 @@ const textFields = [
   ["cta", "按钮文案", 18],
 ];
 const mutableFields = [
-  "theme", "status", "to", "player", "assignment",
+  "theme", "status", "to", "player", "assignment", "homeLetter",
   ...textFields.map(([key]) => key),
 ];
 
@@ -40,19 +40,21 @@ function publicView(e, code) {
   if (code.length < 6 || code.length > 32 || /[^A-Za-z0-9_-]/.test(code))
     notFound();
   const app = e.app;
-  collection(app);
+  const linked = collection(app).fields.getByName("homeLetter");
   const rows = arrayOf(new DynamicModel({
     code: "", theme: "", to: "", title: "", note: "", meta: "", cta: "",
-    account: "", assignmentId: "",
+    account: "", assignmentId: "", letterId: "",
   }));
-  // Resolve the invitation and both related statuses in the same read snapshot.
+  // Resolve the invitation and related statuses in the same read snapshot.
   app.db().newQuery(`
     SELECT i.code, i.theme, i.recipient AS "to", i.title, i.note, i.meta, i.cta,
       CASE WHEN p.status = 'active' THEN p.account ELSE '' END AS account,
       CASE WHEN a.status <> 'cancelled' AND s.status = 'published'
         AND (i.player = '' OR i.player = a.player)
-        THEN a.id ELSE '' END AS assignmentId
+        THEN a.id ELSE '' END AS assignmentId,
+      ${linked ? "CASE WHEN h.status = 'published' THEN h.id ELSE '' END" : "''"} AS letterId
     FROM game_invitations i
+    ${linked ? "LEFT JOIN game_home_letters h ON h.id = i.homeLetter" : ""}
     LEFT JOIN game_players p ON p.id = i.player
     LEFT JOIN game_assignments a ON a.id = i.assignment
     LEFT JOIN game_sessions s ON s.id = a.session
@@ -70,14 +72,17 @@ function publicView(e, code) {
     cta: row.cta,
     account: row.account.trim().toLowerCase(),
     assignmentId: row.assignmentId,
+    letterId: row.letterId,
   };
 }
 
 function adminRows(app, predicate, params) {
+  const linked = collection(app).fields.getByName("homeLetter");
   const rows = arrayOf(new DynamicModel({
     id: "", code: "", status: "", theme: "", recipient: "", title: "",
     note: "", meta: "", cta: "", player: "", assignment: "",
     playerAccount: "", playerNickname: "", sessionTitle: "",
+    homeLetter: "", homeLetterTitle: "",
     createdBy: "", created: "", updated: "",
   }));
   app.db().newQuery(`
@@ -85,8 +90,10 @@ function adminRows(app, predicate, params) {
       i.cta, i.player, i.assignment, i.createdBy, i.created, i.updated,
       COALESCE(p.account, '') AS playerAccount,
       COALESCE(p.displayName, '') AS playerNickname,
-      COALESCE(s.title, '') AS sessionTitle
+      COALESCE(s.title, '') AS sessionTitle,
+      ${linked ? "i.homeLetter, COALESCE(h.title, '')" : "'' AS homeLetter, ''"} AS homeLetterTitle
     FROM game_invitations i
+    ${linked ? "LEFT JOIN game_home_letters h ON h.id = i.homeLetter" : ""}
     LEFT JOIN game_players p ON p.id = i.player
     LEFT JOIN game_assignments a ON a.id = i.assignment
     LEFT JOIN game_sessions s ON s.id = a.session
@@ -136,9 +143,15 @@ function relationId(value, label) {
   return value;
 }
 
-function validateRelations(app, player, assignment) {
+function validateRelations(app, player, assignment, homeLetter) {
   if (player && !db.maybe(app, "game_players", "id={:id}", { id: player }))
     r.fail("INVALID_INPUT", "关联玩家不存在");
+  if (homeLetter) {
+    const letter = db.maybe(app, "game_home_letters", "id={:id} && status!='archived'", { id: homeLetter });
+    if (!letter) r.fail("INVALID_INPUT", "关联首页信不存在或已归档");
+    if (player && letter.getString("audienceType") === "selected" && !db.json(letter, "recipientIds", []).includes(player))
+      r.fail("INVALID_INPUT", "关联玩家不在首页信受众中");
+  }
   if (!assignment) return;
   const row = db.maybe(
     app,
@@ -175,13 +188,16 @@ function fields(body, row, app) {
   }
   if (body.player !== undefined) values.player = relationId(body.player, "玩家");
   if (body.assignment !== undefined) values.assignment = relationId(body.assignment, "任务");
+  if (body.homeLetter !== undefined) values.homeLetter = relationId(body.homeLetter, "首页信");
+  const oldLetter = row ? row.getString("homeLetter") : "";
+  const homeLetter = values.homeLetter ?? oldLetter;
   const oldPlayer = row ? row.getString("player") : "";
   const oldAssignment = row ? row.getString("assignment") : "";
   const player = values.player === undefined ? oldPlayer : values.player;
   const assignment = values.assignment === undefined ? oldAssignment : values.assignment;
   // Copy and status edits remain available while a previously bound task is offline.
-  if (!row || player !== oldPlayer || assignment !== oldAssignment)
-    validateRelations(app, player, assignment);
+  if (!row || player !== oldPlayer || assignment !== oldAssignment || homeLetter !== oldLetter)
+    validateRelations(app, player, assignment, homeLetter);
   if (!Object.keys(values).length)
     r.fail("INVALID_INPUT", "请选择要修改的邀请函字段");
   return values;

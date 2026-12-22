@@ -133,6 +133,18 @@
 - Web 端在启程大厅静默预加载 Lottie 最多 2.5 秒，超窗后在玻璃遮罩上展示静帧或星环。禁止手动关闭时，空白点击和 Esc 始终无效。加载中可点右上角跳过等待，纯动效失败且无可用静帧时也能退出。这两种本地操作均不请求 `ack`，不扣次数。动效就绪后仅主按钮可确认。
 - 频次判定：`once` 仅展示 1 次；`daily` 按北京时间（UTC+8）自然日每天 1 次；`every_launch` 由客户端在单次应用会话内去重；`max_count` 同时校验已确认次数 `< maxCount` 与冷却小时数 `cooldownHours`。
 
+新版请求增加 `X-Home-Letter-Capabilities: global,audio,direct`。首页只下发自动信，缺少 `global` 能力时只下发大厅信。四个主 Tab 共享首页读取，大厅信仅在启程展示。
+
+### GET `/api/questions/v1/home-letters/global` — 前台全局信
+
+登录后的安全子页每 8 秒读取一次。返回 `{ "items": GameHomeLetter[] }`，最多三封全局自动信。后台、输入、答题提交、叙事和小游戏等状态暂停。回到主 Tab 后停用该轮询。
+
+### GET `/api/questions/v1/home-letters/{id}` — 读取指定信件
+
+支持 `auto` 和 `direct`。成功直接返回 `GameHomeLetter`。ID 为 1 至 100 位字母、数字、下划线或连字符，`global` 为保留路径。两种读取沿用首页模板协商、玩家身份、时间窗、受众和频次校验，响应禁止缓存。单封未命中统一返回 404。读取本身不计次。
+
+邀请带有任务时先展示信件。无 `actionUrl` 时关信后进入任务，404 时直接进入任务。通知点击后 404 静默结束。其他错误不得视为已读。
+
 ### POST `/api/questions/v1/home-letters/{id}/ack` — 提交首页信展示回执
 
 - **鉴权**：`game_players`。响应头固定为 `Cache-Control: private, no-store`。

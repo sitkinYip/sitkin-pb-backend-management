@@ -4,6 +4,8 @@ const { enabled, testMode, permitted } = require(`${__hooks}/lib/push-settings.j
 const subscriptions = require(`${__hooks}/lib/push-subscriptions.js`);
 const journeySubscription = require(`${__hooks}/lib/push-journey-subscription.js`);
 const progressWatches = require(`${__hooks}/lib/progress-watches.js`);
+const homeLetters = require(`${__hooks}/lib/home-letters.js`);
+const { displayTitle } = require(`${__hooks}/lib/huawei-push.js`);
 
 const bindings = "game_push_bindings";
 const deliveries = "game_push_deliveries";
@@ -164,8 +166,38 @@ function enqueueProgress(app, assignment, submission, completed) {
   }
 }
 
+function enqueueHomeLetter(app, letter, title, body) {
+  const time = Date.now();
+  const deadline = Date.parse(letter.getString("endsAt")) || Infinity;
+  const pushTitle = displayTitle(title || letter.getString("title"));
+  const pushBody = displayTitle(body || letter.getString("subtitle") || "收到一封新的星海来信，打开应用查看。", 160);
+  let count = 0;
+  for (const playerId of db.json(letter, "recipientIds", [])) {
+    const consent = journeySubscription.eligibility(app, playerId);
+    if (!consent || !homeLetters.eligible(app, letter, playerId, time)) continue;
+    for (const binding of db.all(app, bindings, "player={:playerId} && expiresAt>{:now}", { playerId, now: date(time) }, "id")) {
+      if (!boundPlayer(app, binding, time)) continue;
+      const old = db.maybe(app, deliveries, "binding={:binding} && kind='home_letter' && targetId={:target}",
+        { binding: binding.id, target: letter.id });
+      if (old && ["pending", "sending"].includes(old.getString("status"))) continue;
+      if (old) app.delete(old);
+      const job = db.create(app, deliveries, {
+        binding: binding.id, kind: "home_letter", targetId: letter.id, status: "pending",
+        availableAt: date(time), expiresAt: date(Math.min(time + deliveryTTL, deadline)), pushTitle, pushBody,
+      });
+      journeySubscription.attach(app, job, consent);
+      count++;
+    }
+  }
+  return count;
+}
+
 function authorizedSource(app, row, playerId, time) {
   const id = row.getString("targetId");
+  if (row.getString("kind") === "home_letter") {
+    const letter = db.maybe(app, "game_home_letters", "id={:id} && audienceType='selected'", { id });
+    return homeLetters.eligible(app, letter, playerId, time) ? letter : null;
+  }
   if (row.getString("kind") === "assignment") {
     const assignment = db.maybe(app, "game_assignments",
       "id={:id} && player={:p} && status='assigned' && session.status='published'",
@@ -190,6 +222,9 @@ function notification(app, table, row, playerId, time) {
     journeySubscription.delivery(app, row, playerId);
   const source = classification && authorizedSource(app, row, playerId, time);
   if (!source) return null;
+  if (row.getString("kind") === "home_letter")
+    return { kind: "home_letter", targetId: source.id, ...classification,
+      title: row.getString("pushTitle"), body: row.getString("pushBody") };
   return { kind: row.getString("kind"), targetId: row.getString("targetId"),
     category: classification.category, subscribed: classification.subscribed === true, title: source.getString("title") };
 }
@@ -292,4 +327,4 @@ function purge(app) {
     }
 }
 
-module.exports = { enabled, testMode, register, unregister, revoke, enqueue, enqueueProgress, hasPending, dispatch, purge };
+module.exports = { enabled, testMode, register, unregister, revoke, enqueue, enqueueHomeLetter, enqueueProgress, hasPending, dispatch, purge };

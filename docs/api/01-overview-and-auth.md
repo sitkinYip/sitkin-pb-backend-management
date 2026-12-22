@@ -34,7 +34,7 @@ Authorization: <PocketBase Auth Token>
 - 玩家自行改密、管理员重置玩家密码或停用玩家后，原令牌立即失效，重新启用账号也不会恢复旧令牌。失效令牌返回 `401 AUTH_REQUIRED`；身份仍可验证但账号已停用时返回 `403 ACCOUNT_DISABLED`。
 - 玩家首次登录或被重置密码后 `mustChangePassword = true`，除 `GET /me`、`PATCH /me/profile`、`POST /me/change-password`、`POST /me/push/unregister` 外，其余玩家接口返回 `403 PASSWORD_CHANGE_REQUIRED`。
 - 管理员修改密码、被调整角色或账号停用时，服务端会刷新 `tokenKey`，旧会话立即返回 `401 AUTH_REQUIRED`。
-- 全部 `/api/questions/v1/admin/*`、`/home`、`/home-letters/*/ack`、`/mailbox/*`、`/minigame/start` 及小游戏提交响应均设置 `Cache-Control: private, no-store`；公开短链邀请函设置 `Cache-Control: no-store`。
+- 全部 `/api/questions/v1/admin/*`、`/home`、`/home-letters/*`、`/mailbox/*`、`/minigame/start` 及小游戏提交响应均设置 `Cache-Control: private, no-store`。公开短链邀请函设置 `Cache-Control: no-store`。
 
 ## 公共协议与约束
 
@@ -161,7 +161,8 @@ GET /api/files/game_players/{recordId}/{avatarFilename}?token={fileToken}
   "meta": "2026 年冬 · 现场活动",
   "cta": "前往开启",
   "account": "player_001",
-  "assignmentId": "abc123456789012"
+  "assignmentId": "abc123456789012",
+  "letterId": "letter123456789"
 }
 ```
 
@@ -170,6 +171,8 @@ GET /api/files/game_players/{recordId}/{avatarFilename}?token={fileToken}
 - `theme`：`"aurora" | "letter" | "frost"`。
 - `account`：仅在关联玩家存在且 `status = "active"` 时返回小写账号，否则为空字符串 `""`。
 - `assignmentId`：仅在关联任务未取消、所属场次为 `published`，且归属一致时返回任务 ID，否则为空字符串 `""`。
+- 仅在关联信件已发布时返回 `letterId`，其余情况为空串。上面的标题、寄语等文案来自邀请函。读取信件正文、标题、媒体或音频须登录并访问单封信接口。匿名解析不携带登录凭据。
+- 云端直达链接为 `/nfc/invite?v=1&code=<code>`，网页短链仍用 `/invite?id=<code>`。App 以本次解析得到的账号、任务及信件为准，改绑后无需重写卡片。
 - 邀请函不存在、已停用（`disabled`）或短码格式无效时统一返回 `404 INVITATION_NOT_FOUND`。
 
 ---

@@ -72,8 +72,9 @@ function Recipients({ load, disabled }: { load: boolean; disabled: boolean }) {
 }
 
 export function HomeLetterFields({
-  open, readOnly, disabled, wasPublished,
+  open, readOnly, disabled, wasPublished, supportsDelivery,
 }: {
+  supportsDelivery: boolean;
   open: boolean;
   readOnly: boolean;
   disabled: boolean;
@@ -85,6 +86,9 @@ export function HomeLetterFields({
   const audience = Form.useWatch("audienceType", form);
   const frequency = Form.useWatch("frequencyType", form);
   const status = Form.useWatch("status", form);
+  const direct = Form.useWatch("triggerMode", form) === "direct";
+  const bgm = Form.useWatch("bgmUrl", form);
+  const muted = Form.useWatch("heroMuted", form);
   const { mediaType, hasPlayback } = homeLetterHeroMedia[heroType];
   const dateOpen = useRef(false);
   const picker: DatePickerProps = {
@@ -116,6 +120,17 @@ export function HomeLetterFields({
           )}
           <Field name="themeMode" label="主题模式" rules={fieldRule}><Select options={themeOptions} /></Field>
           <Field name="status" label="状态" rules={fieldRule}><Select options={statusOptions} /></Field>
+          {supportsDelivery && <>
+            <Field name="triggerMode" label="触发方式" rules={fieldRule}
+              extra={direct ? "不会自动弹出。请绑定邀请函或发送定向提醒。" : undefined}>
+              <Select options={[{ value: "auto", label: "自动下发" }, { value: "direct", label: "仅定向唤起" }]} />
+            </Field>
+            <Field name="deliveryScope" label="自动展示范围" rules={fieldRule}>
+              <Select disabled={direct || disabled || readOnly} options={[
+                { value: "lobby", label: "仅启程大厅" }, { value: "global", label: "全局安全页面" },
+              ]} />
+            </Field>
+          </>}
           <Field
             name="priority"
             label="优先级"
@@ -155,8 +170,23 @@ export function HomeLetterFields({
               <AlistMediaInput type="img" />
             </Field>
             <Field name="heroLoop" label="循环播放" valuePropName="checked"><Switch /></Field>
+            {supportsDelivery && heroType === "video" && (
+              <Field name="heroMuted" label="视频默认静音" valuePropName="checked"
+                extra={bgm && !muted ? "有独立音频时会静音视频，避免两条音轨重叠。" : undefined}>
+                <Switch />
+              </Field>
+            )}
           </>
         )}
+        {supportsDelivery && <>
+          <Field name="bgmUrl" label="背景音乐 / 音效"
+            rules={[{ validator: (_, value) => validate(homeLetterLinkError(value)) }]}>
+            <AlistMediaInput type="audio" />
+          </Field>
+          <Field name="bgmLoop" label="音乐循环播放" valuePropName="checked" extra="背景音乐建议循环，开场音效请关闭循环。">
+            <Switch />
+          </Field>
+        </>}
       </section>
       <section className="admin-home-letter-section">
         <Typography.Title level={4}>正文与动作</Typography.Title>

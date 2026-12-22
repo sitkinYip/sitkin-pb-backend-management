@@ -1,6 +1,7 @@
 import type { MediaType } from "../services/alist";
-import type { AdminHomeLetterInput, HomeLetterHeroType } from "./contracts";
+import type { AdminHomeLetter, AdminHomeLetterInput, HomeLetterHeroType } from "./contracts";
 
+export type HomeLetterList = { items: AdminHomeLetter[]; supportsDelivery?: boolean };
 export type HomeLetterFormValues = Omit<AdminHomeLetterInput, "requestId" | "expectedVersion">;
 
 export const homeLetterDefaults: HomeLetterFormValues = {
@@ -9,6 +10,11 @@ export const homeLetterDefaults: HomeLetterFormValues = {
   badgeText: "",
   status: "draft",
   template: "welcome",
+  deliveryScope: "lobby",
+  triggerMode: "auto",
+  bgmUrl: "",
+  bgmLoop: true,
+  heroMuted: false,
   hideTitle: false,
   themeMode: "auto",
   heroType: "none",
@@ -66,7 +72,7 @@ export function homeLetterCooldownError(hours?: number | null) {
     return "请输入大于或等于 0 的冷却小时数";
 }
 
-export function toHomeLetterInput(values: HomeLetterFormValues): AdminHomeLetterInput {
+export function toHomeLetterInput(values: HomeLetterFormValues, supportsDelivery = true): AdminHomeLetterInput {
   const heroType = values.heroType ?? "none";
   const { mediaType, hasPlayback } = homeLetterHeroMedia[heroType];
   const selected = values.audienceType === "selected";
@@ -77,6 +83,13 @@ export function toHomeLetterInput(values: HomeLetterFormValues): AdminHomeLetter
     badgeText: values.badgeText ?? "",
     status: values.status,
     template: values.template,
+    ...(supportsDelivery ? {
+      deliveryScope: values.deliveryScope ?? "lobby",
+      triggerMode: values.triggerMode ?? "auto",
+      bgmUrl: values.bgmUrl ?? "",
+      bgmLoop: Boolean(values.bgmUrl && (values.bgmLoop ?? true)),
+      heroMuted: heroType === "video" && (values.heroMuted ?? values.template === "immersive"),
+    } : {}),
     hideTitle: values.template === "immersive" && values.hideTitle === true,
     themeMode: values.themeMode,
     heroType,

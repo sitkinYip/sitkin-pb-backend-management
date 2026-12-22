@@ -34,15 +34,15 @@ function summary(directory) {
 function inspectSchema(directory) {
   const db = new DatabaseSync(path.join(directory, "data.db"), { readOnly: true });
   try {
-    const definitions = db.prepare("SELECT name, id, type, fields, listRule, viewRule, createRule, updateRule, deleteRule FROM _collections WHERE name IN (?, ?, ?)")
-      .all(collection, "game_players", "game_assignments");
+    const definitions = db.prepare("SELECT name, id, type, fields, listRule, viewRule, createRule, updateRule, deleteRule FROM _collections WHERE name IN (?, ?, ?, ?)")
+      .all(collection, "game_players", "game_assignments", "game_home_letters");
     const schema = definitions.find((row) => row.name === collection);
     assert.equal(schema.type, "base");
     for (const operation of ["list", "view", "create", "update", "delete"])
       assert.equal(schema[`${operation}Rule`], null);
     const fields = Object.fromEntries(JSON.parse(schema.fields).map((field) => [field.name, field]));
     assert.deepEqual(Object.keys(fields).sort(), [
-      "assignment", "code", "created", "createdBy", "cta", "id", "meta", "note",
+      "assignment", "code", "created", "createdBy", "cta", "homeLetter", "id", "meta", "note",
       "player", "recipient", "status", "theme", "title", "updated",
     ]);
     assert.equal(fields.code.type, "text");
@@ -60,7 +60,8 @@ function inspectSchema(directory) {
       assert.equal(fields[key].max, max);
     }
     assert.equal(fields.createdBy.type, "text");
-    for (const [relation, name] of [["player", "game_players"], ["assignment", "game_assignments"]]) {
+    assert.equal(fields.homeLetter.cascadeDelete, false);
+    for (const [relation, name] of [["player", "game_players"], ["assignment", "game_assignments"], ["homeLetter", "game_home_letters"]]) {
       assert.equal(fields[relation].type, "relation");
       assert.equal(fields[relation].required, false);
       assert.equal(fields[relation].maxSelect, 1);

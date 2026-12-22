@@ -367,13 +367,21 @@ function handle(e, explicitPath) {
   if (path === "home" && method === "GET") {
     const player = db.actor(e.app, e);
     e.response.header().set("Cache-Control", "private, no-store");
-    const letters = homeLetters.forHome(e.app, player.id, e.request.header.get("X-Home-Letter-Templates"));
+    const letters = homeLetters.forHome(e.app, player.id, e.request.header.get("X-Home-Letter-Templates"),
+      e.request.header.get("X-Home-Letter-Capabilities"));
     return {
       assignments: assignments(e.app, player.id),
       rewards: rewards(e.app, player.id),
       notifications: notifications(e.app, player.id),
       ...(letters ? { homeLetters: letters } : {}),
     };
+  }
+  if (method === "GET" && parts[0] === "home-letters" && parts.length === 2) {
+    e.response.header().set("Cache-Control", "private, no-store");
+    const player = db.actor(e.app, e);
+    const header = e.request.header.get("X-Home-Letter-Templates");
+    return parts[1] === "global" ? homeLetters.forGlobal(e.app, player.id, header)
+      : homeLetters.readOne(e.app, player.id, parts[1], header);
   }
   if (method === "POST" && parts[0] === "home-letters" && parts[2] === "ack" && parts.length === 3) {
     e.response.header().set("Cache-Control", "private, no-store");

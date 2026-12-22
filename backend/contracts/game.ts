@@ -247,6 +247,11 @@ export type HomeLetterStatus = "draft" | "published" | "archived";
 
 export interface GameHomeLetter {
   id: string;
+  deliveryScope?: "lobby" | "global";
+  triggerMode?: "auto" | "direct";
+  bgmUrl?: string;
+  bgmLoop?: boolean;
+  heroMuted?: boolean;
   template: HomeLetterTemplate;
   /** Only immersive letters can hide the visible title. Missing means false. */
   hideTitle?: boolean;
@@ -521,6 +526,7 @@ export interface PublicInvitationView {
   cta: string;
   account: string;
   assignmentId: string;
+  letterId: string;
 }
 export interface AdminInvitationInput {
   theme: InvitationTheme;
@@ -533,6 +539,7 @@ export interface AdminInvitationInput {
   cta?: string;
   player?: string;
   assignment?: string;
+  homeLetter?: string;
 }
 export type AdminInvitationPatchInput = Partial<AdminInvitationInput>;
 export interface AdminInvitationItem {
@@ -547,6 +554,8 @@ export interface AdminInvitationItem {
   cta: string;
   player: string;
   assignment: string;
+  homeLetter: string;
+  homeLetterTitle: string;
   playerAccount: string;
   playerNickname: string;
   sessionTitle: string;
@@ -646,6 +655,15 @@ export interface AdminNarrative {
   kind: "letter" | "bless";
   title: string;
   payload: Record<string, unknown>;
+}
+export interface AdminHomeLetterPushInput {
+  requestId: string;
+  reason?: string;
+  title?: string;
+  body?: string;
+}
+export interface AdminHomeLetterPushResult {
+  enqueued: number;
 }
 export interface AdminHomeLetter extends GameHomeLetter {
   status: HomeLetterStatus;

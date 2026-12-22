@@ -88,6 +88,7 @@ export function NfcInvitationList({
               <Typography.Text type="secondary">
                 {inviteStyles[item.theme].label}
                 {item.sessionTitle && ` · ${item.sessionTitle}`}
+                {item.homeLetterTitle && ` · 首页信《${item.homeLetterTitle}》`}
               </Typography.Text>
               <Space wrap>
                 <Button

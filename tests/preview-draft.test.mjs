@@ -19,6 +19,7 @@ test("preview drafts tolerate incomplete fields and omit private configuration",
       frequencyType: "daily", reason: "private", startsAt: "today", endsAt: "tomorrow",
     });
     assert.deepEqual(home, { kind: "home_letter", value: {
+      deliveryScope: "lobby", triggerMode: "auto", bgmUrl: "", bgmLoop: false, heroMuted: false,
       template: "immersive", hideTitle: true, title: "首页信", heroType: "lottie", heroLoop: true,
       heroUrl: "https://cdn.test/star.json", heroPosterUrl: "", themeMode: "auto", badgeText: "",
       subtitle: "", buttonText: "", actionUrl: "/rewards", content: "", dismissible: true,

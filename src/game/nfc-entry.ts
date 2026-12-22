@@ -250,6 +250,12 @@ function normalizeShortInvite({ code, initialPassword = "" }: ShortInviteConfig)
   return { code, initialPassword };
 }
 
+export function buildCloudInviteUrl(config: ShortInviteConfig, trustedOrigin = DEFAULT_ORIGIN): string {
+  const { code, initialPassword } = normalizeShortInvite(config);
+  const password = initialPassword ? "&initialPassword=" + encodeURIComponent(initialPassword) : "";
+  return `${resolveNfcInviteOrigin(trustedOrigin)}${NFC_INVITE_PATH}?v=1&code=${code}${password}`;
+}
+
 export function buildShortInviteUrl(
   config: ShortInviteConfig,
   trustedOrigin = DEFAULT_ORIGIN,

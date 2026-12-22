@@ -206,3 +206,74 @@ print(json.dumps([dict(r) for r in db.execute('SELECT type,name,tbl_name AS "tab
   assert.deepEqual(ok(await f.call(route, p.token)), { scope, subscribed: false, pushEnabled: false, revision: 0, subscriptionApproved: false });
   await server.restart(); for (const table of privateTables) assert.deepEqual(await f.records(table), []);
 });
+
+test("全局自动信、定向邀请与旅途推送在读取及投递时复核受众和频次", { timeout: 120000 }, async (t) => {
+  const server = await createTestServer({ env: { STARWARD_PUSH_ENABLED: "1", STARWARD_PUSH_TEST_MODE: "0", STARWARD_PUSH_SUBSCRIPTION_APPROVED: "1" }, testHooks });
+  t.after(() => server.stop());
+  const f = fixture(server);
+  const { a, b } = await f.setup();
+  const admin = "/admin/home-letters";
+  const read = async (path, token = a.token, templates = "immersive,welcome") => {
+    const response = await fetch(server.base + root + path, { headers: {
+      Authorization: token, "X-Home-Letter-Templates": templates, "X-Home-Letter-Capabilities": "global,audio,direct",
+    } });
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    return { status: response.status, data: await response.json() };
+  };
+  const draft = await f.command(admin, { title: "内部标题", template: "immersive", triggerMode: "direct",
+    deliveryScope: "global", audienceType: "selected", recipientIds: [a.id], bgmUrl: "https://example.test/audio", bgmLoop: false });
+  const invite = { theme: "aurora", homeLetter: draft.id };
+  assert.equal((await f.call("/admin/invitations", server.adminToken, { ...invite, player: b.id })).status, 400);
+  const card = ok(await f.call("/admin/invitations", server.adminToken, { ...invite, player: a.id }));
+  assert.equal(card.homeLetterTitle, "内部标题");
+  const resolve = async () => ok(await f.call("/invitations/" + card.code));
+  assert.equal((await resolve()).letterId, "");
+  const path = "/home-letters/" + draft.id;
+  const push = admin + "/" + draft.id + "/push";
+  assert.equal((await f.call(push, server.adminToken, { requestId: randomUUID() })).status, 400);
+  ok(await f.call(admin + "/" + draft.id, server.adminToken, { status: "published" }, "PATCH"));
+  const parsed = await resolve();
+  assert.equal(parsed.letterId, draft.id);
+  assert.doesNotMatch(JSON.stringify(parsed), /内部标题|example\.test/);
+  assert.equal((await f.call(path)).status, 401);
+  assert.equal((await read(path, b.token)).status, 404);
+  assert.equal((await read(path, a.token, "welcome")).status, 404);
+  const direct = ok(await read(path));
+  assert.equal(direct.triggerMode, "direct");
+  assert.equal(direct.bgmLoop, false);
+  ok(await f.call(admin + "/" + draft.id, server.adminToken, {
+    heroType: "video", heroUrl: "https://example.test/clip.mp4",
+  }, "PATCH"));
+  assert.equal(ok(await read(path)).heroMuted, true);
+  const global = await f.command(admin, { title: "全局", deliveryScope: "global", status: "published" });
+  const lobby = await f.command(admin, { title: "大厅", status: "published" });
+  ok(await f.call(admin + "/" + lobby.id, server.adminToken, {
+    bgmUrl: "https://example.test/audio.mp3",
+  }, "PATCH"));
+  assert.equal(ok(await read("/home-letters/" + lobby.id)).bgmLoop, true);
+  const ids = (queue) => queue.items.map(({ id }) => id).sort();
+  assert.deepEqual(ids(ok(await f.call("/home", a.token)).homeLetters), [lobby.id]);
+  assert.deepEqual(ids(ok(await read("/home")).homeLetters), [global.id, lobby.id].sort());
+  assert.deepEqual(ids(ok(await read("/home-letters/global"))), [global.id]);
+  assert.equal(ok(await read("/home-letters/" + global.id)).triggerMode, "auto");
+  assert.equal((await f.call(admin + "/" + global.id + "/push", server.adminToken, { requestId: randomUUID() })).status, 400);
+  ok(await f.register(a.token));
+  assert.equal((await f.command(push)).enqueued, 0);
+  await f.subscribe(a.token);
+  const request = { requestId: randomUUID(), title: "星\u202e河", body: "请\n查收" };
+  assert.equal((await f.command(push, request)).enqueued, 1);
+  assert.equal((await f.command(push, request)).enqueued, 1);
+  assert.equal((await f.command(push)).enqueued, 0);
+  const [message] = await f.dispatch();
+  assert.equal(message.category, "SUBSCRIPTION");
+  assert.equal(message.title, "星河");
+  assert.equal(message.body, "请 查收");
+  assert.equal(message.clickAction.data.starwardPushKind, "home_letter");
+  assert.equal(message.clickAction.data.starwardPushTargetId, draft.id);
+  assert.equal((await f.command(push)).enqueued, 1);
+  ok(await f.call(path + "/ack", a.token, { action: "cta", requestId: randomUUID() }));
+  assert.equal((await read(path)).status, 404);
+  assert.deepEqual(await f.dispatch(), []);
+  assert.equal((await f.records("game_push_deliveries"))[0].status, "discarded");
+  assert.equal((await f.command(push)).enqueued, 0);
+});

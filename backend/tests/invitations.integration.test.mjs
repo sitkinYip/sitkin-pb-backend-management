@@ -115,7 +115,7 @@ test("real PocketBase: short invitation hooks, audit and restart persistence", {
     expectedPublic = {
       code: invitation.code, theme: baseInput.theme, to: baseInput.recipient,
       title: baseInput.title, note: baseInput.note, meta: baseInput.meta, cta: baseInput.cta,
-      account: "invite_alpha", assignmentId: assignment.id,
+      account: "invite_alpha", assignmentId: assignment.id, letterId: "",
     };
     assert.deepEqual(await f.publicResponse(invitation.code), expectedPublic);
     const absent = await f.publicResponse("absent-code", 404);

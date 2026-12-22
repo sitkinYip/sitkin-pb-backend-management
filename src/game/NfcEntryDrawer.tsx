@@ -9,6 +9,7 @@ import {
   Modal,
   QRCode,
   Radio,
+  Select,
   Space,
   Spin,
 } from "antd";
@@ -21,12 +22,14 @@ import type {
   AdminInvitationPatchInput,
   GamePlayer,
 } from "./contracts";
+import type { HomeLetterList } from "./home-letter-form";
 import { NfcInvitationList, inviteStyles } from "./NfcInvitationList";
 import {
   CUSTOM_INVITE_PATH,
   CUSTOM_INVITE_TEXT_FIELDS,
   CUSTOM_INVITE_THEMES,
   buildCustomInviteUrl,
+  buildCloudInviteUrl,
   buildNfcEntryUrl,
   buildShortInviteUrl,
   normalizeCustomInviteText,
@@ -140,7 +143,7 @@ function NfcResult({ link, shortTheme }: { link: string; shortTheme?: CustomInvi
   const bytes = utf8ByteLength(link);
   const longLink = bytes > 480;
   const included = [
-    isShort ? "邀请短码" : isCustom && "视觉风格",
+    isShort || params.has("code") ? "邀请短码" : isCustom && "视觉风格",
     ...CUSTOM_INVITE_TEXT_FIELDS.filter(({ name }) => params.has(name)).map(
       ({ label }) => label,
     ),
@@ -176,7 +179,7 @@ function NfcResult({ link, shortTheme }: { link: string; shortTheme?: CustomInvi
       <div>
         链接类型：{isShort
           ? `短链邀请函${shortTheme ? ` · ${inviteStyles[shortTheme].label}` : ""}`
-          : theme ? `定制邀请函 · ${inviteStyles[theme].label}` : "直达应用"}
+          : theme ? `定制邀请函 · ${inviteStyles[theme].label}` : params.has("code") ? "云端短码直达 App" : "直达应用"}
       </div>
       <strong>
         包含：{included.length ? included.join("、") : "仅打开应用"}
@@ -224,7 +227,8 @@ function NfcResult({ link, shortTheme }: { link: string; shortTheme?: CustomInvi
 }
 
 type Fields = Omit<CustomInviteConfig, "account"> & {
-  mode: "direct" | "custom";
+  mode: "direct" | "custom" | "cloud";
+  homeLetter?: string;
   inviteMode: "short" | "offline";
   includeAccount: boolean;
 };
@@ -243,9 +247,12 @@ export function NfcEntryDrawer({
   onClose: () => void;
 }) {
   const [form] = Form.useForm<Fields>();
-  const isCustom = Form.useWatch("mode", form) === "custom";
+  const mode = Form.useWatch("mode", form);
+  const isCustom = mode === "custom";
+  const cloud = mode === "cloud";
   const inviteMode = Form.useWatch("inviteMode", form) ?? "short";
-  const isShort = isCustom && inviteMode === "short";
+  const isShort = cloud || (isCustom && inviteMode === "short");
+  const letters = useAdminData<HomeLetterList>(isShort ? "/admin/home-letters" : "");
   const includeAccount = Form.useWatch("includeAccount", form) ?? true;
   const canIncludePassword = isShort || includeAccount;
   const [result, setResult] = useState<{ link: string; shortTheme?: CustomInviteTheme }>();
@@ -316,6 +323,7 @@ export function NfcEntryDrawer({
   function selectOffline() {
     setSelection(undefined);
     setDirty(false);
+    form.setFieldValue("mode", "custom");
     form.setFieldValue("inviteMode", "offline");
     clearResult();
   }
@@ -331,6 +339,7 @@ export function NfcEntryDrawer({
       meta: item?.meta ?? "",
       cta: item?.cta ?? "",
       assignmentId: item?.assignment ?? "",
+      homeLetter: item?.homeLetter ?? "",
     });
     form.setFields(
       CUSTOM_INVITE_TEXT_FIELDS.map(({ name }) => ({ name, errors: [] })),
@@ -348,7 +357,7 @@ export function NfcEntryDrawer({
     if (item.player !== player.id)
       throw new Error("邀请函的关联玩家已变化，请刷新列表后重新选用。");
     const origin = resolveNfcInviteOrigin(import.meta.env.VITE_NFC_INVITE_ORIGIN);
-    const link = buildShortInviteUrl({ code: item.code, initialPassword }, origin);
+    const link = (cloud ? buildCloudInviteUrl : buildShortInviteUrl)({ code: item.code, initialPassword }, origin);
     return { link, shortTheme: item.theme };
   }
 
@@ -362,8 +371,8 @@ export function NfcEntryDrawer({
       if (
         !mounted.current ||
         pending.current ||
-        form.getFieldValue("mode") !== "custom" ||
-        form.getFieldValue("inviteMode") !== "short"
+        form.getFieldValue("mode") !== mode ||
+        (!cloud && form.getFieldValue("inviteMode") !== "short")
       ) return;
       setResult(shortResult(item, password));
       setSelection({ kind: "use", item });
@@ -424,10 +433,10 @@ export function NfcEntryDrawer({
   }
 
   function generate({
-    mode, inviteMode, includeAccount, assignmentId = "", initialPassword = "", ...custom
+    mode, inviteMode, includeAccount, assignmentId = "", initialPassword = "", homeLetter = "", ...custom
   }: Fields) {
     clearResult();
-    const short = mode === "custom" && inviteMode === "short";
+    const short = mode === "cloud" || (mode === "custom" && inviteMode === "short");
     if (short && selection?.kind === "use") {
       const current = list.find(({ id }) => id === selection.item.id);
       if (current) void drawSaved(current, initialPassword);
@@ -460,6 +469,7 @@ export function NfcEntryDrawer({
           payload[field.name === "to" ? "recipient" : field.name] = value;
         }
         if (!editing) payload.player = player.id;
+        if (letters.data?.supportsDelivery && (editing?.homeLetter ?? "") !== homeLetter) payload.homeLetter = homeLetter;
         if (!editing || editing.assignment !== assignmentId) payload.assignment = assignmentId;
         void writeInvitation(payload, editing?.id, (saved) => {
           if (saved.player !== player.id) {
@@ -541,7 +551,7 @@ export function NfcEntryDrawer({
           if (changed.includeAccount === false)
             form.resetFields(["initialPassword"]);
           if (isShort && changed.mode === "direct") {
-            if (dirty) form.setFieldValue("mode", "custom");
+            if (dirty) form.setFieldValue("mode", mode);
             discardDraft(() => {
               form.setFieldValue("mode", "direct");
               setSelection(undefined);
@@ -557,6 +567,7 @@ export function NfcEntryDrawer({
             isShort && (
               changed.theme !== undefined ||
               changed.assignmentId !== undefined ||
+              changed.homeLetter !== undefined ||
               CUSTOM_INVITE_TEXT_FIELDS.some(({ name }) => changed[name] !== undefined)
             )
           ) {
@@ -570,12 +581,13 @@ export function NfcEntryDrawer({
           label="入口形态"
           initialValue="direct"
           extra={
-            isCustom
+            cloud ? "碰卡后由 App 读取最新绑定，换信或改场次无需重写卡片。" : isCustom
               ? "先在浏览器查看邀请函，再点页内按钮打开或安装 App（/invite）。"
               : "碰卡后由系统直接打开 App（/nfc/invite）。"
           }
         >
           <Radio.Group name="nfc-mode" aria-label="入口形态">
+            <Radio value="cloud">云端短码直达 App（推荐）</Radio>
             <Radio value="direct">直达应用</Radio>
             <Radio value="custom">定制邀请函网页</Radio>
           </Radio.Group>
@@ -621,8 +633,19 @@ export function NfcEntryDrawer({
             description="此短链关联当前玩家。保存文案或停用邀请函会影响已发出的卡片。"
           />
         )}
-        {isCustom && !usingSaved && (
+        {(isCustom || cloud) && !usingSaved && (
           <CustomInviteFields fillNickname={fillNickname} short={isShort} />
+        )}
+        {isShort && !usingSaved && (letters.data?.supportsDelivery || letters.error) && (
+          <Field name="homeLetter" initialValue="" label="唤起首页信 / 沉浸信（可选）"
+            extra={letters.error ? "首页信加载失败，请刷新后重试。" : "仅已发布的信件会生效，未开放或已读完时直接进入关联场次。"}>
+            <Select showSearch optionFilterProp="label" loading={letters.loading} disabled={busy || letters.loading || !!letters.error}
+              options={[{ value: "", label: "不指定首页信" }, ...(letters.data?.items ?? []).map((letter) => ({
+                value: letter.id,
+                label: letter.title + " · " + (letter.status === "draft" ? "草稿" : letter.status === "published" ? "已发布" : "已归档"),
+                disabled: letter.status === "archived" || (letter.audienceType === "selected" && !letter.recipientIds.includes(player.id)),
+              }))]} />
+          </Field>
         )}
         {!isShort && (
           <Field name="includeAccount" initialValue={true} valuePropName="checked">

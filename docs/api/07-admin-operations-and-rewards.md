@@ -240,9 +240,13 @@
 ### GET `/api/questions/v1/admin/home-letters` — 列出首页信配置与触达统计
 
 - **鉴权**：`auditor` / `operator` / `superadmin`（审计员只读）。未迁移返回 `409 BACKEND_NOT_READY`。
-- **响应**：按 `-priority,-updated,-id` 返回 `{ "items": AdminHomeLetter[] }`，含 `version`（SHA-256 并发指纹）、`reachedPlayers` 与 `totalViews`。
+- **响应**：按 `-priority,-updated,-id` 返回 `{ "items": AdminHomeLetter[], "supportsDelivery"?: true }`。仅三项投放迁移均就绪才返回 `supportsDelivery`。缺省时后台沿用旧版保存字段，隐藏绑定、音频、触发和提醒配置。记录含 `version`（SHA-256 并发指纹）、`reachedPlayers` 与 `totalViews`。
 
 ### POST `/api/questions/v1/admin/home-letters` — 创建首页信
+
+- `deliveryScope` 默认为 `lobby`，选 `global` 允许安全前台页面展示。`triggerMode` 默认为 `auto`，选 `direct` 时仅按目标 ID 读取。
+- `bgmUrl` 可设最长 2000 字符的 HTTP(S) 地址。鸿蒙沿用安全媒体策略，请配置可访问的 HTTPS 地址。有音频时 `bgmLoop` 默认开启，关闭后只播放一次。地址为空时保存为不循环。
+- `heroMuted` 只对视频有效，沉浸模板默认静音。有独立音频时客户端强制内联视频静音。
 
 - **幂等**：提供 `requestId` 时启用幂等命令（命令键 `home-letter:POST:create`）。不允许额外字段。
 - **请求体（`AdminHomeLetterInput`）**：`title`（1～80 字符）必填；其余字段均有默认值（`status: "draft"`、`template: "welcome"`、`themeMode: "auto"`、`heroType: "none"`、`audienceType: "all"`、`frequencyType: "once"`、`dismissible: true`、`priority: 0`）。
@@ -260,6 +264,12 @@
 - **幂等与并发**：可选 `requestId`（命令键 `home-letter:PATCH:{id}`）与 `expectedVersion`（冲突返回 `409 VERSION_CONFLICT`）。省略字段保留原值，空字符串清空选填文案/链接/时间。
 - **响应**：`{ "id": "<letterId>", "version": "<sha256>" }`。
 
+### POST `/api/questions/v1/admin/home-letters/{id}/push` — 发送首页信提醒
+
+运营管理员提交 `{ requestId, reason?, title?, body? }`。操作写入审计，同一请求重放沿用原结果。仅有效期内已发布、指定玩家的信件可发送。标题和副文默认取信件标题和副标题，副标题为空时使用通用提示。锁屏可见，请避免隐私内容。
+
+仅向在允许范围内、开启个人旅途系统通知且存在有效设备绑定的接收者入队。沿用 `personal_journey_v1` 的订阅与权益检查。返回的 `enqueued` 为本次新增设备投递数。待发和发送中的任务不会重复入队，终态后可用新命令复推。发送前重新检查授权、时间窗和已读次数。点击载荷使用 `home_letter` 和目标信件 ID，客户端校验账号后回源。
+
 ### DELETE `/api/questions/v1/admin/home-letters/{id}` — 删除或归档首页信
 
 - **请求体限制**：上限 `16,384 B`，仅允许 `{ "reason"?, "expectedVersion"?, "requestId"? }`。
@@ -269,7 +279,7 @@
 ### GET `/api/questions/v1/admin/invitations` — 列出短链邀请函
 
 - **查询参数**：可选 `player`（玩家 ID，仅允许 `[A-Za-z0-9_-]`，按玩家筛选）。
-- **响应（`AdminInvitationList`）**：按 `-updated,-id` 返回 `{ "invitations": AdminInvitationItem[] }`，关联带出 `playerAccount`、`playerNickname`、`sessionTitle`。
+- **响应（`AdminInvitationList`）** 按 `-updated,-id` 返回 `{ "invitations": AdminInvitationItem[] }`，关联带出 `playerAccount`、`playerNickname`、`sessionTitle`、`homeLetter` 与 `homeLetterTitle`。
 
 ### POST `/api/questions/v1/admin/invitations` — 创建短链邀请函
 
@@ -286,6 +296,7 @@
 | `cta` | `string` | 否 | 按钮文案（≤ 18 字符） |
 | `player` | `string` | 否 | 关联玩家 ID |
 | `assignment` | `string` | 否 | 关联任务 ID（须未取消、场次为 `published`，且归属一致） |
+| `homeLetter` | `string` | 否 | 首页信 ID，允许草稿，禁止已归档。指定玩家须在信件受众范围内。 |
 
 - 服务端自动生成 10 位唯一短码 `code` 并写入审计。
 - **响应**：返回新建的 `AdminInvitationItem`。

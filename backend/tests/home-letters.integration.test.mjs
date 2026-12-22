@@ -68,6 +68,38 @@ function sqlite(directory, read, readOnly = true) {
   }
 }
 
+test("首页信三项前向迁移保留旧视频静音和邀请记录，不改投递唯一索引", timeout, async (t) => {
+  const previous = await migrationNames("1797292900_player_auth_token_30d.js");
+  const targetMigrationNames = await migrationNames("1797380200_push_home_letter_kind.js");
+  assert.equal(targetMigrationNames.length - previous.length, 3);
+  const server = await createTestServer({ migrationNames: previous });
+  t.after(() => server.stop());
+  const list = async () => ok(await server.request(root + admin, { token: server.adminToken }));
+  assert.equal((await list()).supportsDelivery, undefined);
+  for (const template of ["immersive", "welcome"]) {
+    ok(await server.request(root + admin, { token: server.adminToken, method: "POST", body: {
+      title: template, template, heroType: "video", heroUrl: "https://example.test/media",
+    } }));
+  }
+  const table = "game_push_deliveries";
+  const index = () => sqlite(server.dataDirectory(), (db) => db.prepare(
+    "SELECT sql FROM sqlite_master WHERE name='idx_game_push_deliveries_event'").get().sql);
+  const before = index();
+  const card = ok(await server.request(root + "/admin/invitations", { token: server.adminToken, method: "POST", body: { theme: "aurora" } }));
+  await server.upgradeMigrations({ restoreCopy: true, targetMigrationNames });
+  assert.equal(index(), before);
+  assert.equal((await list()).supportsDelivery, true);
+  const invitation = ok(await server.request(root + "/invitations/" + card.code));
+  assert.equal(invitation.letterId, "");
+  sqlite(server.dataDirectory(), (db) => {
+    const records = db.prepare("SELECT * FROM game_home_letters ORDER BY template").all();
+    assert.deepEqual(records.map((row) => [row.deliveryScope, row.triggerMode, row.bgmUrl, row.bgmLoop, row.heroMuted]),
+      [["lobby", "auto", "", 0, 1], ["lobby", "auto", "", 0, 0]]);
+    const fields = JSON.parse(db.prepare("SELECT fields FROM _collections WHERE name=?").get(table).fields);
+    assert.deepEqual(fields.find((field) => field.name === "kind").values, ["assignment", "inbox", "home_letter"]);
+  });
+});
+
 test("归档日期基线双迁移：独立演练与实际升级均保留账号、首页信和回执，激活后按能力投放", timeout, async (context) => {
   const files = await migrationNames("1797206400_archive_dates.js");
   assert.deepEqual(await migrationNames(immersiveDelta.newMigrationFiles.at(-1)), [...files, ...immersiveDelta.newMigrationFiles]);
@@ -225,11 +257,12 @@ print(json.dumps(result))
     headers: {
       Origin: "http://127.0.0.1:5190",
       "Access-Control-Request-Method": "GET",
-      "Access-Control-Request-Headers": "authorization,x-home-letter-templates",
+      "Access-Control-Request-Headers": "authorization,x-home-letter-templates,x-home-letter-capabilities",
     },
   });
   assert.equal(preflight.status, 204);
   assert.match(preflight.headers.get("access-control-allow-headers"), /x-home-letter-templates/i);
+  assert.match(preflight.headers.get("access-control-allow-headers"), /x-home-letter-capabilities/i);
   const immersive = { template: "immersive", title: "星轨", hideTitle: true, priority: 100 };
   const empty = await publish({ ...immersive, content: "  " });
   rejects(empty, 400, "INVALID_INPUT");

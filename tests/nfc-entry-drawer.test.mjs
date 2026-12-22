@@ -39,6 +39,12 @@ const rasters = new WeakMap();
 let vite, act, h, StrictMode, createRoot, ConfigProvider, OperationPage, pb;
 let root, calls, readAssignments, copies, invitations, readInvitations, writeInvitation;
 const invitationApi = api + "/api/questions/v1/admin/invitations";
+const letters = [
+  { id: "letter-one", title: "星河入场", status: "published", audienceType: "all" },
+  { id: "letter-two", title: "专属邀请", status: "draft", audienceType: "selected", recipientIds: ["alpha"] },
+  { id: "letter-other", title: "其他玩家", status: "published", audienceType: "selected", recipientIds: ["bravo"] },
+  { id: "letter-old", title: "过期信件", status: "archived", audienceType: "all" },
+];
 const invitation = (overrides = {}) => ({
   id: "invite_alpha",
   code: "NFc-Alpha1",
@@ -91,6 +97,8 @@ before(async () => {
     "sessionStorage",
     "HTMLElement",
     "HTMLInputElement",
+    "HTMLBodyElement",
+    "HTMLHtmlElement",
     "SVGElement",
     "ShadowRoot",
     "Element",
@@ -158,11 +166,14 @@ beforeEach(async (t) => {
   writeInvitation = (values, path) => {
     const previous = invitations.find((row) => invitationApi + "/" + row.id === path);
     const saved = invitation({ ...previous, ...values });
+    saved.homeLetterTitle = letters.find((row) => row.id === saved.homeLetter)?.title ?? "";
     invitations = [saved, ...invitations.filter((row) => row.id !== saved.id)];
     return response(saved);
   };
   t.mock.method(globalThis, "fetch", async (url, init) => {
     calls.push([url, init.method, init.body]);
+    if (url === api + "/api/questions/v1/admin/home-letters" && init.method === "GET")
+      return Response.json({ items: letters, supportsDelivery: true });
     if (url.startsWith(invitationApi + "?player=") && init.method === "GET")
       return readInvitations(new URL(url).searchParams.get("player"));
     if (
@@ -649,7 +660,9 @@ test("protected custom invitations only expose copy and local QR, with zero gene
   assert.deepEqual(calls, [
     [api + "/api/questions/v1/admin/catalog", "GET", undefined],
     [api + "/api/questions/v1/admin/assignments", "GET", undefined],
+    [api + "/api/questions/v1/admin/home-letters", "GET", undefined],
     [invitationApi + "?player=alpha", "GET", undefined],
+    [api + "/api/questions/v1/admin/home-letters", "GET", undefined],
     [invitationApi + "?player=alpha", "GET", undefined],
   ]);
 });
@@ -724,6 +737,36 @@ test("close, player switch, logout and unmount discard every custom field, passw
 const writes = () => calls
   .filter(([, method]) => method !== "GET")
   .map(([url, method, body]) => [url, method, JSON.parse(body)]);
+
+test("云端短码制卡仅写入短码，原卡可在后台改绑", async () => {
+  await click(playerButton("alpha"));
+  await click(radio("cloud"));
+  async function selectLetter(name) {
+    const selector = inviteField("homeLetter").closest(".ant-select-selector");
+    await act(async () => selector.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true })));
+    const option = (title) => [...document.querySelectorAll(".ant-select-item-option")]
+      .find((item) => item.textContent.includes(title));
+    assert.ok(option("其他玩家").classList.contains("ant-select-item-option-disabled"));
+    assert.ok(option("过期信件").classList.contains("ant-select-item-option-disabled"));
+    await click(option(name));
+  }
+  await selectLetter("星河入场");
+  await click(radio("A_1"));
+  await click(button("保存并生成链接"));
+  assert.equal(link().value, "https://starward.sitkin.top/nfc/invite?v=1&code=NFc-Alpha1");
+  assert.equal(writes()[0][2].assignment, "A_1");
+  assert.equal(writes()[0][2].homeLetter, "letter-one");
+  assert.match(drawer().querySelector(".admin-nfc-invitation-items").textContent, /星河入场/);
+  const uri = link().value;
+  checkQr(uri);
+  await click(button("编辑"));
+  await selectLetter("专属邀请");
+  await click(button("保存并生成链接"));
+  assert.equal(writes()[1][1], "PATCH");
+  assert.equal(writes()[1][2].homeLetter, "letter-two");
+  assert.equal(link().value, uri);
+  checkQr(uri);
+});
 
 test("short invitation creates a card by default and keeps a temporary password local", async (t) => {
   const storage = t.mock.method(window.Storage.prototype, "setItem");

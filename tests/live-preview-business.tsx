@@ -141,7 +141,7 @@ window.fetch = async (input, init) => {
         JSON.stringify({ error: { message: "隔离测试禁止业务写入" } }),
         { status: 403 },
       );
-    if (url.endsWith("/admin/home-letters")) return Response.json({ items: [homeLetter] });
+    if (url.endsWith("/admin/home-letters")) return Response.json({ items: [homeLetter], supportsDelivery: true });
     return Response.json(
       url.endsWith("/admin/catalog") ? catalog : { items: [] },
     );

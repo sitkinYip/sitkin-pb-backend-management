@@ -116,6 +116,7 @@ export const auditActionLabels: Record<string, string> = {
   create_home_letter: "创建首页信",
   update_home_letter: "修改首页信",
   publish_home_letter: "发布首页信",
+  push_home_letter: "推送首页信提醒",
   archive_home_letter: "归档首页信",
   delete_home_letter: "删除首页信",
   reset_password: "重置密码",

@@ -4,21 +4,32 @@ import { PlusOutlined, ReloadOutlined } from "@ant-design/icons";
 import { GameRequestError } from "./api";
 import { HomeLetterFields } from "./components/HomeLetterFields";
 import { LivePreview } from "./preview/LivePreview";
-import type { AdminHomeLetter } from "./contracts";
+import type { AdminHomeLetter, AdminHomeLetterPushResult } from "./contracts";
 import {
   homeLetterAudienceLabels, homeLetterFrequencyLabels, homeLetterStatusLabels, homeLetterTemplateLabels,
 } from "./display-labels";
-import { homeLetterDefaults, toHomeLetterInput, type HomeLetterFormValues } from "./home-letter-form";
+import { homeLetterDefaults, toHomeLetterInput, type HomeLetterFormValues, type HomeLetterList } from "./home-letter-form";
 import { useAdminCommand, useAdminData } from "./shared";
 import { AdminTable, EditorDrawer, Field, PageCard, displayTime } from "./ui";
 
 const path = "/admin/home-letters";
 const letterPath = (id: string) => path + "/" + encodeURIComponent(id);
 
+function pushDisabled(entry: AdminHomeLetter) {
+  if (entry.status !== "published") return "请先发布首页信";
+  if (entry.audienceType !== "selected") return "仅可推送给指定玩家";
+  if (Date.parse(entry.startsAt) > Date.now()) return "尚未到开始时间";
+  if (Date.parse(entry.endsAt) <= Date.now()) return "展示已结束";
+  return "";
+}
+
 export function HomeLettersPage({ readOnly }: { readOnly: boolean }) {
-  const query = useAdminData<{ items: AdminHomeLetter[] }>(path);
+  const query = useAdminData<HomeLetterList>(path);
+  const supportsDelivery = query.data?.supportsDelivery === true;
   const { run, busy } = useAdminCommand(query.refresh);
-  const { modal } = App.useApp();
+  const { modal, message } = App.useApp();
+  const [pushing, setPushing] = useState<AdminHomeLetter>();
+  const [pushForm] = Form.useForm<{ title: string; body: string }>();
   const [form] = Form.useForm<HomeLetterFormValues>();
   const [removeForm] = Form.useForm<{ reason: string }>();
   const [editor, setEditor] = useState<{ row?: AdminHomeLetter }>();
@@ -82,7 +93,7 @@ export function HomeLettersPage({ readOnly }: { readOnly: boolean }) {
     setSaveError(undefined);
     const result = await run<{ id: string; version: string }>(
       row ? letterPath(row.id) : path,
-      { ...toHomeLetterInput(values), ...(row ? { expectedVersion: row.version } : {}) },
+      { ...toHomeLetterInput(values, supportsDelivery), ...(row ? { expectedVersion: row.version } : {}) },
       row ? "PATCH" : "POST",
       (message, error) => setSaveError(error instanceof Error ? error : new Error(message)),
     );
@@ -164,6 +175,11 @@ export function HomeLettersPage({ readOnly }: { readOnly: boolean }) {
                     {entry.title}
                   </Typography.Text>
                   <Typography.Text type="secondary">{homeLetterTemplateLabels[entry.template]}</Typography.Text>
+                  <Space wrap size={2}>
+                    {entry.deliveryScope === "global" && <Tag>全局</Tag>}
+                    {entry.triggerMode === "direct" && <Tag>仅定向</Tag>}
+                    {entry.bgmUrl && <Tag>含音效</Tag>}
+                  </Space>
                 </>
               ) },
               { title: "状态", width: 100, render: (_, entry) => (
@@ -185,7 +201,8 @@ export function HomeLettersPage({ readOnly }: { readOnly: boolean }) {
               { title: "触达人数", width: 100, dataIndex: "reachedPlayers" },
               { title: "总展示次数", width: 115, dataIndex: "totalViews" },
               { title: "更新时间", width: 155, dataIndex: "updated", render: displayTime },
-              { title: "操作", width: 100, render: (_, entry) => (
+              { title: "操作", width: 180, render: (_, entry) => (
+                <>
                 <Button
                   type="link"
                   aria-haspopup="dialog"
@@ -193,6 +210,11 @@ export function HomeLettersPage({ readOnly }: { readOnly: boolean }) {
                 >
                   {readOnly ? "查看" : "编辑"}
                 </Button>
+                {supportsDelivery && !readOnly && <span title={pushDisabled(entry)}>
+                  <Button type="link" disabled={!canWrite || busy || !!pushDisabled(entry)}
+                    onClick={() => setPushing(entry)}>推送提醒</Button>
+                </span>}
+                </>
               ) },
             ]}
           />
@@ -278,16 +300,45 @@ export function HomeLettersPage({ readOnly }: { readOnly: boolean }) {
                 initialValues={row ? toHomeLetterInput(row) : homeLetterDefaults}
                 clearOnDestroy
                 scrollToFirstError={{ focus: true }}
-                onValuesChange={() => setDirty(true)}
+                onValuesChange={(changed: Partial<HomeLetterFormValues>) => {
+                  if (changed.template && !row && !form.isFieldTouched("heroMuted")) {
+                    form.setFields([{ name: "heroMuted", value: changed.template === "immersive", touched: false }]);
+                  }
+                  if (changed.bgmUrl && !row?.bgmUrl && !form.isFieldTouched("bgmLoop")) {
+                    form.setFields([{ name: "bgmLoop", value: true, touched: false }]);
+                  }
+                  setDirty(true);
+                }}
                 onFinish={save}
               >
-                <HomeLetterFields open={open} readOnly={readOnly} disabled={!canWrite || busy}
+                <HomeLetterFields supportsDelivery={supportsDelivery} open={open} readOnly={readOnly} disabled={!canWrite || busy}
                   wasPublished={row?.status === "published"} />
               </Form>
             </LivePreview>
           </div>
         )}
       </EditorDrawer>
+      {supportsDelivery && pushing && (
+        <Modal title="确认推送首页信提醒？" open okText="确认推送" cancelText="取消"
+          confirmLoading={busy} onOk={() => pushForm.submit()} onCancel={() => { if (!busy) setPushing(undefined); }}
+          okButtonProps={{ disabled: !canWrite || !!pushDisabled(pushing) }} maskClosable={false}>
+          <Typography.Paragraph>仅投递至已订阅且允许通知的指定玩家。锁屏可见，请勿填写私密内容。</Typography.Paragraph>
+          <Form form={pushForm} layout="vertical" clearOnDestroy disabled={busy}
+            initialValues={{ title: Array.from(pushing.title).slice(0, 60).join(""),
+              body: pushing.subtitle || "收到一封新的星海来信，打开应用查看。" }}
+            onFinish={async (values) => {
+              if (!canWrite || busy || pushDisabled(pushing)) return;
+              const result = await run<AdminHomeLetterPushResult>(letterPath(pushing.id) + "/push", values);
+              if (result) {
+                message.info("已加入推送队列的设备数为 " + result.enqueued);
+                setPushing(undefined);
+              }
+            }}>
+            <Field name="title" label="通知标题" rules={[{ required: true, whitespace: true }]}><Input maxLength={60} /></Field>
+            <Field name="body" label="通知副文" rules={[{ required: true, whitespace: true }]}><Input.TextArea maxLength={160} /></Field>
+          </Form>
+        </Modal>
+      )}
       {removing && (
         <Modal
           title="移除首页信"

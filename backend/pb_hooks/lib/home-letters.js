@@ -8,6 +8,7 @@ const sort = "-priority,-updated,-id";
 const legacyTemplates = ["welcome", "invitation", "announcement"];
 const templates = [...legacyTemplates, "immersive"];
 const playerFields = [
+  "deliveryScope", "triggerMode", "bgmUrl", "bgmLoop", "heroMuted",
   "template", "hideTitle", "themeMode", "badgeText", "title", "subtitle", "heroType",
   "heroUrl", "heroPosterUrl", "heroLoop", "content", "buttonText", "actionUrl", "dismissible",
 ];
@@ -17,6 +18,10 @@ const configFields = [
 ];
 const inputFields = [...configFields, "recipientIds", "reason", "expectedVersion", "requestId"];
 const defaults = {
+  deliveryScope: "lobby",
+  triggerMode: "auto",
+  bgmUrl: "",
+  bgmLoop: true,
   status: "draft",
   template: "welcome",
   hideTitle: false,
@@ -70,13 +75,17 @@ function frequencyAllows(letter, view, now) {
   }
 }
 
-function visibleTo(letter, playerId, now) {
+function active(letter, now) {
   const start = letter.getString("startsAt");
   const end = letter.getString("endsAt");
-  const audience = letter.getString("audienceType");
   return letter.getString("status") === "published" &&
     (!start || Date.parse(start) <= now) &&
-    (!end || now < Date.parse(end)) &&
+    (!end || now < Date.parse(end));
+}
+
+function visibleTo(letter, playerId, now) {
+  const audience = letter.getString("audienceType");
+  return active(letter, now) &&
     (audience === "all" ||
       (audience === "selected" && db.json(letter, "recipientIds", []).includes(playerId)));
 }
@@ -103,32 +112,68 @@ function supportedTemplates(header) {
 
 function presentation(row, fields = playerFields, jsonFields = []) {
   const dto = db.pick(row, fields, jsonFields);
+  if (row.collection().fields.getByName("deliveryScope")) {
+    dto.deliveryScope ||= "lobby";
+    dto.triggerMode ||= "auto";
+    dto.bgmUrl ||= "";
+    dto.bgmLoop = Boolean(dto.bgmUrl && dto.bgmLoop);
+    dto.heroMuted = dto.heroType === "video" && (dto.heroMuted ?? dto.template === "immersive");
+  } else {
+    for (const key of ["deliveryScope", "triggerMode", "bgmUrl", "bgmLoop", "heroMuted"]) delete dto[key];
+  }
   dto.hideTitle = dto.template === "immersive" && dto.hideTitle === true;
   return dto;
 }
 
-function forHome(app, playerId, header) {
+function forHome(app, playerId, header, capabilities) {
   if (!available(app)) return undefined;
   try {
-    const now = Date.now();
-    const supported = supportedTemplates(header);
-    const candidates = db.all(app, letters, "status='published'", {}, sort);
-    if (!candidates.length) return { items: [] };
-    const seen = new Map(db.all(app, views, "player={:playerId}", { playerId })
-      .map((row) => [row.getString("letter"), receipt(row)]));
-    const items = [];
-    for (const letter of candidates) {
-      if (supported.has(letter.getString("template")) && visibleTo(letter, playerId, now) &&
-          frequencyAllows(frequencyConfig(letter), seen.get(letter.id), now)) {
-        items.push(presentation(letter));
-        if (items.length === 3) break;
-      }
-    }
-    return { items };
+    const global = capabilities?.split(",").some((name) => name.trim() === "global");
+    return automatic(app, playerId, header, global ? "all" : "lobby");
   } catch {
     app.logger().warn("读取首页信失败，保留其他首页内容");
     return undefined;
   }
+}
+
+function forGlobal(app, playerId, header) {
+  return automatic(app, playerId, header, "global");
+}
+
+function automatic(app, playerId, header, scope) {
+  const now = Date.now();
+  const supported = supportedTemplates(header);
+  const upgraded = app.findCollectionByNameOrId(letters).fields.getByName("triggerMode");
+  if (!upgraded && scope === "global") return { items: [] };
+  const scopeFilter = scope === "global" ? " && deliveryScope='global'" :
+    scope === "lobby" ? " && deliveryScope!='global'" : "";
+  const filter = upgraded ? " && triggerMode!='direct'" + scopeFilter : "";
+  const candidates = db.all(app, letters, "status='published'" + filter, {}, sort);
+  if (!candidates.length) return { items: [] };
+  const seen = new Map(db.all(app, views, "player={:playerId}", { playerId })
+    .map((row) => [row.getString("letter"), receipt(row)]));
+  const items = [];
+  for (const letter of candidates) {
+    if (supported.has(letter.getString("template")) && visibleTo(letter, playerId, now) &&
+        frequencyAllows(frequencyConfig(letter), seen.get(letter.id), now)) {
+      items.push(presentation(letter));
+      if (items.length === 3) break;
+    }
+  }
+  return { items };
+}
+
+function eligible(app, letter, playerId, now) {
+  if (!letter || !visibleTo(letter, playerId, now)) return false;
+  const view = db.maybe(app, views, "player={:playerId} && letter={:id}", { playerId, id: letter.id });
+  return frequencyAllows(frequencyConfig(letter), view && receipt(view), now);
+}
+
+function readOne(app, playerId, id, header) {
+  const row = /^[A-Za-z0-9_-]{1,100}$/.test(id) && db.maybe(app, letters, "id={:id}", { id });
+  if (!row || !supportedTemplates(header).has(row.getString("template")) || !eligible(app, row, playerId, Date.now()))
+    r.fail("NOT_FOUND", "首页信不可用", 404);
+  return presentation(row);
 }
 
 function ack(e, id, body) {
@@ -233,6 +278,9 @@ function normalize(app, input) {
   if (!Number.isFinite(cooldown) || cooldown < 0)
     r.fail("INVALID_INPUT", "冷却小时数须为大于或等于 0 的数字");
   const template = choice(input.template, templates, "卡片模板");
+  const bgmUrl = url(input.bgmUrl, "背景音乐链接");
+  const bgmLoop = flag(input.bgmLoop, "背景音乐循环播放");
+  const heroMuted = flag(input.heroMuted === undefined ? template === "immersive" : input.heroMuted, "视频静音");
   const hideTitle = flag(input.hideTitle, "隐藏页面标题") && template === "immersive";
   const content = r.text(input.content, "正文", 16000, false);
   const badgeText = r.text(input.badgeText, "角标文案", 32, false);
@@ -241,6 +289,11 @@ function normalize(app, input) {
     r.fail("INVALID_INPUT", "隐藏页面标题时，请至少设置主视觉、正文、角标或副说明中的一项");
   return {
     status: choice(input.status, ["draft", "published", "archived"], "状态"),
+    deliveryScope: choice(input.deliveryScope, ["lobby", "global"], "展示范围"),
+    triggerMode: choice(input.triggerMode, ["auto", "direct"], "触发方式"),
+    bgmUrl,
+    bgmLoop: Boolean(bgmUrl && bgmLoop),
+    heroMuted: heroType === "video" && heroMuted,
     template,
     hideTitle,
     themeMode: choice(input.themeMode, ["auto", "dark", "light"], "主题模式"),
@@ -299,7 +352,11 @@ function save(app, actor, id, body) {
   const row = id ? db.get(app, letters, id) : null;
   const before = row && adminDto(row);
   checkVersion(before, body.expectedVersion);
-  const fields = normalize(app, { ...defaults, ...before, ...body });
+  const input = { ...defaults, ...before, ...body };
+  if (!before?.bgmUrl && body.bgmUrl && body.bgmLoop === undefined) input.bgmLoop = true;
+  if (before?.heroType !== "video" && body.heroType === "video" && body.heroMuted === undefined)
+    input.heroMuted = input.template === "immersive";
+  const fields = normalize(app, input);
   const changed = Object.keys(fields).filter((key) =>
     !before || r.canonical(before[key]) !== r.canonical(fields[key]));
   let action = "create_home_letter";
@@ -358,6 +415,24 @@ function remove(app, actor, id, body) {
   return { id, status };
 }
 
+function pushLetter(e, id, body) {
+  only(body, ["requestId", "reason", "title", "body"], "首页信推送");
+  const reason = r.text(body.reason ?? "", "操作原因", 1000, false);
+  const title = r.text(body.title ?? "", "通知标题", 1000, false);
+  const message = r.text(body.body ?? "", "通知副文", 1000, false);
+  return db.command(e, "push-home-letter:" + id, body, true, (app, actor) => {
+    const letter = db.get(app, letters, id);
+    if (!active(letter, Date.now())) r.fail("INVALID_INPUT", "仅可推送有效期内已发布的首页信");
+    if (letter.getString("audienceType") !== "selected")
+      r.fail("INVALID_INPUT", "仅支持向已订阅个人旅途通知的指定玩家推送");
+    const push = require("./push.js");
+    if (!push.enabled()) r.fail("PUSH_DISABLED", "系统推送未开启", 409);
+    const enqueued = push.enqueueHomeLetter(app, letter, title, message);
+    db.audit(app, actor, "push_home_letter", letter, reason, body.requestId, { enqueued });
+    return { enqueued };
+  });
+}
+
 function admin(e, segments, readBody) {
   if (e.auth && e.auth.collection().name !== "game_admins")
     r.fail("FORBIDDEN", "请使用有权限的后台账号", 403);
@@ -369,10 +444,17 @@ function admin(e, segments, readBody) {
     if (segments.length) r.fail("NOT_FOUND", "接口不存在", 404);
     requireAvailable(e.app);
     const counts = stats(e.app);
-    return { items: db.all(e.app, letters, "", {}, sort).map((row) => adminDto(row, counts.get(row.id))) };
+    const items = db.all(e.app, letters, "", {}, sort).map((row) => adminDto(row, counts.get(row.id)));
+    // An empty list must still distinguish a pre-upgrade server from a migrated one.
+    const supportsDelivery = !!e.app.findCollectionByNameOrId(letters).fields.getByName("deliveryScope") &&
+      !!e.app.findCollectionByNameOrId("game_invitations").fields.getByName("homeLetter") &&
+      !!e.app.findCollectionByNameOrId("game_push_deliveries").fields.getByName("pushTitle");
+    return supportsDelivery ? { items, supportsDelivery } : { items };
   }
   db.requireOperator(e.app, e);
   const [id] = segments;
+  if (method === "POST" && segments.length === 2 && segments[1] === "push")
+    return pushLetter(e, id, r.object(readBody(e), "首页信推送"));
   if (!(method === "POST" && !segments.length) &&
       !(segments.length === 1 && (method === "PATCH" || method === "DELETE")))
     r.fail("NOT_FOUND", "接口不存在", 404);
@@ -395,4 +477,4 @@ function requireAvailable(app) {
   if (!available(app)) r.fail("BACKEND_NOT_READY", "首页信尚未完成迁移", 409);
 }
 
-module.exports = { forHome, ack, admin, frequencyAllows, supportedTemplates };
+module.exports = { forHome, forGlobal, readOne, eligible, ack, admin, frequencyAllows, supportedTemplates };

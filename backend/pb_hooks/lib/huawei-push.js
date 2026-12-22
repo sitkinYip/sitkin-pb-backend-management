@@ -56,7 +56,7 @@ function signJWT(config) {
   }
 }
 
-function displayTitle(value) {
+function displayTitle(value, limit = 60) {
   if (typeof value !== "string") return "赴星之约";
   // Push text is not markup. Keep emoji joiners, remove nonprinting and directional controls.
   const text = value.replace(/[\s\u0085]+/g, " ")
@@ -65,7 +65,7 @@ function displayTitle(value) {
   for (const character of text) {
     const code = character.codePointAt(0);
     if (code >= 0xd800 && code <= 0xdfff) return "赴星之约";
-    if (length === 60) break;
+    if (length === limit) break;
     title += character;
     length++;
   }
@@ -79,7 +79,7 @@ function message(job, testMessage, time = Date.now()) {
     starwardPushEventId: job.id,
     starwardPushProfileId: job.profileId,
   };
-  if (job.kind === "assignment" || job.kind === "progress") data.starwardPushTargetId = job.targetId;
+  if (["assignment", "progress", "home_letter"].includes(job.kind)) data.starwardPushTargetId = job.targetId;
   return {
     payload: {
       notification: {

@@ -9,6 +9,14 @@ import {
   homeLetterHeroLabels, homeLetterStatusLabels, homeLetterTemplateLabels, homeLetterThemeLabels,
 } from "../src/game/display-labels.ts";
 
+test("在后端完成迁移前，旧版首页信保存不发送新字段", () => {
+  const input = toHomeLetterInput({ ...homeLetterDefaults, title: "旧版编辑" }, false);
+  for (const key of ["deliveryScope", "triggerMode", "bgmUrl", "bgmLoop", "heroMuted"])
+    assert.ok(!Object.hasOwn(input, key));
+  assert.equal(input.title, "旧版编辑");
+  assert.equal(input.hideTitle, false);
+});
+
 test("首页信表单区分可选跳转地址和必填主视觉链接", () => {
   for (const url of ["", "/", "/play/test", "/notifications", "/collections?q=%E6%98%9F", "https://example.test/x", "http://example.test"])
     assert.equal(homeLetterLinkError(url, { internal: true }), undefined, url);
@@ -70,6 +78,24 @@ test("沉浸模板裁剪隐藏标题，并拒绝仅有按钮的空展示", () =>
     assert.equal(homeLetterContentError({ ...draft, template }), undefined);
     assert.equal(toHomeLetterInput({ ...draft, template }).hideTitle, false);
   }
+});
+
+test("定向首页信独立保存音效与视频偏好，无音频时关闭循环", () => {
+  const fields = {
+    ...homeLetterDefaults, template: "immersive", heroType: "video",
+    deliveryScope: "global", triggerMode: "direct", heroUrl: "https://example.test/scene.mp4",
+    bgmUrl: "https://example.test/music.mp3", heroMuted: false,
+  };
+  const input = toHomeLetterInput(fields);
+  assert.equal(input.deliveryScope, "global");
+  assert.equal(input.triggerMode, "direct");
+  assert.equal(input.bgmUrl, fields.bgmUrl);
+  assert.equal(input.bgmLoop, true);
+  assert.equal(input.heroMuted, false);
+  assert.equal(toHomeLetterInput({ ...fields, bgmLoop: false }).bgmLoop, false);
+  assert.equal(toHomeLetterInput({ ...fields, bgmUrl: "" }).bgmLoop, false);
+  assert.equal(toHomeLetterInput({ ...fields, heroMuted: undefined }).heroMuted, true);
+  assert.equal(toHomeLetterInput({ ...fields, heroType: "image", heroMuted: true }).heroMuted, false);
 });
 
 test("Lottie 文件接受 10 MiB 边界并在读取超限文件前拒绝", async () => {

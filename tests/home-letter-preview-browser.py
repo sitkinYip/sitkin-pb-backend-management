@@ -17,6 +17,51 @@ def select(page, control, option):
     page.locator(".ant-select-dropdown:visible").get_by_text(option, exact=True).click()
 
 
+def check_push(page):
+    # Keep the fixture read-only. Intercept only this synthetic command in memory.
+    page.evaluate("""() => {
+      window.reminders = [];
+      const original = window.fetch;
+      const path = location.origin + "/api/questions/v1/admin/home-letters";
+      window.fetch = async (url, options) => {
+        if (url === path && options.method === "GET") {
+          const {items: [draft]} = await (await original(url, options)).json();
+          const published = {...draft, status: "published", id: "everyone", audienceType: "all"};
+          const selected = {...published, id: "personal", audienceType: "selected", recipientIds: ["guest"]};
+          return Response.json({supportsDelivery: true, items: [draft, published, selected, {...selected, id: "expired",
+            endsAt: "2020-01-01T00:00:00Z"}]});
+        }
+        if (url === path + "/personal/push" && options.method === "POST") {
+          window.reminders.push(JSON.parse(options.body));
+          return Response.json({enqueued: 2});
+        }
+        return original(url, options);
+      };
+    }""")
+    page.locator(".admin-list-toolbar button").first.click()
+
+    def reminder(key):
+        return page.locator(f'[data-row-key="{key}"]').get_by_role("button", name="推送提醒")
+
+    for key in ("fixture-home-letter", "everyone", "expired"):
+        expect(reminder(key)).to_be_disabled()
+    reminder("personal").click()
+    modal = page.get_by_role("dialog", name="确认推送首页信提醒？")
+    expect(modal.get_by_label("通知标题")).to_have_value("今晚，星河有约")
+    modal.locator(".ant-modal-footer .ant-btn-default").click()
+    expect(modal).to_be_hidden()
+    assert page.evaluate("window.reminders") == []
+    reminder("personal").click()
+    modal.get_by_label("通知标题").fill("星光抵达")
+    modal.get_by_label("通知副文").fill("点开查看")
+    modal.get_by_role("button", name="确认推送").click()
+    expect(modal).to_be_hidden()
+    expect(page.get_by_text("已加入推送队列的设备数为 2")).to_be_visible()
+    command, = page.evaluate("window.reminders")
+    assert command.pop("requestId") and command == {"title": "星光抵达", "body": "点开查看"}
+    print("PASS reminder permission, confirmation and queue count", flush=True)
+
+
 def check(browser, width, audit=False, old_player=False):
     context = browser.new_context(
         viewport={"width": width, "height": 1080 if width == 1440 else 844},
@@ -60,9 +105,16 @@ def check(browser, width, audit=False, old_player=False):
         window.updates.push(event.data);
         document.documentElement.dataset.previewPaused = String(event.data.paused);
         document.documentElement.dataset.previewLoop = String(event.data.draft.value.heroLoop);
+        document.documentElement.dataset.previewMusicLoop = String(event.data.draft.value.bgmLoop);
       });
     }""" % player)
     page.goto(admin + "/tests/live-preview-business.html?home-letter" + ("&auditor" if audit else ""))
+    page.locator(".ant-table-tbody button").first.wait_for()
+    if audit:
+        expect(page.get_by_role("button", name="推送提醒")).to_have_count(0)
+    elif width == 1440 and not old_player:
+        check_push(page)
+        page.reload()
     page.locator(".ant-table-tbody button").filter(has_text="查看" if audit else "编辑").first.click()
     panel = page.locator(".admin-home-letter-editor")
     title = panel.locator("#home-letter-editor_title")
@@ -129,6 +181,7 @@ def check(browser, width, audit=False, old_player=False):
     keys = preview.evaluate("Object.keys(window.updates.at(-1).draft.value)")
     assert set(keys) == {"template", "hideTitle", "title", "subtitle", "badgeText", "themeMode",
                          "heroType", "heroUrl", "heroPosterUrl", "heroLoop", "content",
+                         "deliveryScope", "triggerMode", "bgmUrl", "bgmLoop", "heroMuted",
                          "buttonText", "actionUrl", "dismissible"}
     if width < 760:
         iframe.scroll_into_view_if_needed()
@@ -168,6 +221,21 @@ def check(browser, width, audit=False, old_player=False):
         panel.locator(".admin-preview-tools").get_by_text("手机", exact=True).click()
         expect(iframe).to_have_css("width", "390px")
         if not audit:
+            select(page, panel.locator("#home-letter-editor_deliveryScope"), "全局安全页面")
+            select(page, panel.locator("#home-letter-editor_triggerMode"), "仅定向唤起")
+            expect(panel.locator("#home-letter-editor_deliveryScope")).to_be_disabled()
+            music = panel.locator("#home-letter-editor_bgmUrl")
+            audio_url = player + "/tests/unavailable.mp3"
+            context.route(audio_url, lambda route: route.fulfill(status=404))
+            music.fill(audio_url)
+            expect(dialog.locator(".home-letter__audio")).to_be_visible()
+            draft = preview.evaluate("window.updates.at(-1).draft.value")
+            assert draft["triggerMode"] == "direct" and draft["deliveryScope"] == "global"
+            assert draft["bgmUrl"] == audio_url and draft["bgmLoop"] is True
+            panel.locator("#home-letter-editor_bgmLoop").click()
+            expect(frame.locator("html")).to_have_attribute("data-preview-music-loop", "false")
+            music.fill("")
+            expect(dialog.locator(".home-letter__audio")).to_have_count(0)
             media_url = player + "/tests/slow-home-letter.json"
             pending = []
             context.route(media_url, lambda route: pending.append(route))

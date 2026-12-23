@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "status": "pending",
-  "releaseId": "wearable-20261222",
+  "releaseId": "milestones-20261223",
   "transport": {
     "sshTarget": "root@47.120.62.73",
     "sshPort": 22
@@ -36,11 +36,11 @@
     }
   },
   "source": {
-    "imageTag": "questions-pocketbase:0.40.1-invitation-configuration-20261222-amd64",
-    "imageId": "sha256:f1529da02c1707e800c550a2b080b3501ed4b2689cfd199234cf4a7b089d7358",
-    "composeSha256": "f775fa21d9fd340ad41f9e899c321eb0052d220a02d859b4d7cd0401ebda9485",
-    "releaseJsonSha256": "a29849fb4e060cbf738d41a021fd2fe5b65fa8d46588f8e5a211e358a65f98ac",
-    "migrationLedgerSha256": "dcac5f7f2912ac49eac05092e5c8a49424c1ee9108baaedaa691dc65f1f165fb",
+    "imageTag": "questions-pocketbase:0.40.1-wearable-20261222-amd64",
+    "imageId": "sha256:538c61e79a1d92b20c61b32ec4b0af0dd1b39ba6177abf5f79eb822be7dd1037",
+    "composeSha256": "b451c14cffec3242acde794af7972d61f583c4babfabfadd7a993ccb0bd41cd0",
+    "releaseJsonSha256": "5f76965425fd61daae8e00befe4dbcd2fb9fa1b27419a79082e345915a6459ff",
+    "migrationLedgerSha256": "849594d075319ad63002ddc04aaaad892f4213f63ef0cdd6100585aa0502c601",
     "requiredMigrationFiles": [
       "1787788800_game_schema.js",
       "1787911200_expand_audit_diff.js",
@@ -64,20 +64,22 @@
       "1797380000_home_letter_delivery_audio.js",
       "1797380100_invitation_home_letter.js",
       "1797380200_push_home_letter_kind.js",
-      "1797380300_invitation_configuration.js"
+      "1797380300_invitation_configuration.js",
+      "1797900000_wearable.js"
     ]
   },
   "target": {
-    "imageTag": "questions-pocketbase:0.40.1-wearable-20261222-amd64",
+    "imageTag": "questions-pocketbase:0.40.1-milestones-20261223-amd64",
     "pocketbaseVersion": "0.40.1",
     "platform": "linux/amd64"
   },
   "migration": {
     "mode": "required",
     "newFiles": [
-      "1797900000_wearable.js"
+      "1797910000_milestones.js",
+      "1797920000_milestone_repeat.js"
     ],
-    "verifier": "additive-empty-collections-v1"
+    "verifier": "player-milestones-v1"
   },
   "verification": {
     "healthUrl": "https://api.sitkin.top/api/health",
@@ -173,6 +175,18 @@
       },
       {
         "path": "/api/questions/v1/admin/wearable/000000000000000",
+        "expectedStatus": 401
+      },
+      {
+        "path": "/api/questions/v1/me/milestones",
+        "expectedStatus": 401
+      },
+      {
+        "path": "/api/questions/v1/admin/milestones",
+        "expectedStatus": 401
+      },
+      {
+        "path": "/api/questions/v1/admin/milestones/000000000000000",
         "expectedStatus": 401
       }
     ]

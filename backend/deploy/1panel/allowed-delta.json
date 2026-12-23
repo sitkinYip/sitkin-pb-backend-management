@@ -1,58 +1,52 @@
 {
   "schemaVersion": 1,
-  "verifier": "additive-empty-collections-v1",
+  "verifier": "player-milestones-v1",
   "newMigrationFiles": [
-    "1797900000_wearable.js"
+    "1797910000_milestones.js",
+    "1797920000_milestone_repeat.js"
   ],
   "newCollections": [
     {
-      "name": "game_wearable_activations",
+      "name": "game_milestone_calendars",
       "requirePrivate": true
     },
     {
-      "name": "game_wearable_profiles",
+      "name": "game_milestones",
       "requirePrivate": true
     }
   ],
   "newSchemaObjects": [
     {
       "type": "index",
-      "name": "idx_wearable_activation_history",
-      "table": "game_wearable_activations"
+      "name": "idx_milestone_calendar_player",
+      "table": "game_milestone_calendars"
     },
     {
       "type": "index",
-      "name": "idx_wearable_activation_window",
-      "table": "game_wearable_activations"
+      "name": "idx_milestones_order",
+      "table": "game_milestones"
     },
     {
       "type": "index",
-      "name": "idx_wearable_profile_player",
-      "table": "game_wearable_profiles"
+      "name": "sqlite_autoindex_game_milestone_calendars_1",
+      "table": "game_milestone_calendars"
     },
     {
       "type": "index",
-      "name": "sqlite_autoindex_game_wearable_activations_1",
-      "table": "game_wearable_activations"
-    },
-    {
-      "type": "index",
-      "name": "sqlite_autoindex_game_wearable_profiles_1",
-      "table": "game_wearable_profiles"
+      "name": "sqlite_autoindex_game_milestones_1",
+      "table": "game_milestones"
     },
     {
       "type": "table",
-      "name": "game_wearable_activations",
-      "table": "game_wearable_activations"
+      "name": "game_milestone_calendars",
+      "table": "game_milestone_calendars"
     },
     {
       "type": "table",
-      "name": "game_wearable_profiles",
-      "table": "game_wearable_profiles"
+      "name": "game_milestones",
+      "table": "game_milestones"
     }
   ],
-  "emptyTables": [
-    "game_wearable_activations",
-    "game_wearable_profiles"
-  ]
+  "emptyTables": [],
+  "importFrom": "game_wearable_profiles"
 }

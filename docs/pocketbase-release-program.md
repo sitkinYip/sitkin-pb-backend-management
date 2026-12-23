@@ -51,6 +51,11 @@
 
 verifier `additive-empty-collections-v1` 仍只支持没有新迁移，或只新增发布时为空且规则保持私有的新集合及其 schema object。
 
+[纪念日](milestones.md)升级使用 `player-milestones-v1` 与[固定清单](../backend/deploy/1panel/allowed-delta.milestones.json)。仅允许从 `1797900000_wearable.js` 按序追加 `1797910000_milestones.js` 和 `1797920000_milestone_repeat.js`，导入旧日期的循环字段必须为空。执行器核对迁移文件摘要、清单摘要、私有集合、两个表和四个索引。保留已有表、集合和迁移账本的逐项检查。
+
+- 原腕上日期归入同一玩家，初始版本为 1，类型为纪念日，启用，顺序为 0。仅有名称的旧档案保留副标题，不创建虚构日期。没有日期或名称的档案不建记录。
+- 每份副本在本地逐条比对玩家、名称、日期、类型、启用状态和顺序，拒绝无归属条目。不同副本的系统生成主键和时间可能不同。旧表全量摘要仍须一致。切换后到定稿前，两个新表须与迁移后的本库摘要一致，完成定稿后再开放管理入口。验证证据不包含名称或玩家明文。
+
 邀请链接二次配置使用 `invitation-configuration-v1` 与 `backend/deploy/1panel/allowed-delta.invitation-configuration.json`。仅在前三项投放迁移完整且顺序一致时接受单独追加 `1797380300_invitation_configuration.js`。控制器和执行器固定核对规范 JSON 摘要。冻结计划还须包含已审核的迁移文件摘要。规则仅对该固定清单生效。
 
 - 在 `game_invitations` 核对五个追加字段的完整定义、SQLite 物理追加、九字段来源和两个初始版本。保留旧列每行的类型化摘要和私有权限。在停写期间只允许集合元数据更新时间前进。盘点仅显示状态计数、无效关联计数和索引统计键。

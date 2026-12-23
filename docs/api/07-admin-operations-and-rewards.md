@@ -319,6 +319,20 @@
 - **规则**：不接受请求体，删除后永久保留退役码并写入 `delete_invitation` 审计。日常应使用停用。
 - **响应**：`{ "id": "<invitationId>" }`。
 
+## 纪念日
+
+### GET `/api/questions/v1/admin/milestones` — 选择纪念日玩家
+
+限运营管理权限，返回玩家标识、账号、昵称和状态。无需已创建腕上档案。
+
+### GET `/api/questions/v1/admin/milestones/{player}` — 查看日期清单
+
+返回 `player`、`revision`、`defaultId`、`items` 及旧版无日期副标题 `legacyCaption`。首次读取版本 0，不建记录。每条包含 `id`、`label`、`date`、`type`、`enabled` 和可选的年度规则 `repeat`。默认项为第一条启用记录。停用项仍可编辑。
+
+### POST `/api/questions/v1/admin/milestones/{player}` — 保存日期和顺序
+
+运营管理员提交 `requestId`、`expectedRevision`、有序 `items` 及 `removedIds`。最多 32 条，单行名称最多 8 字，可留空。日期为有效的 YYYY-MM-DD，类型选 `anniversary`（纪念日）或 `countdown`（倒数日），启用项传 `enabled=true`。每年循环使用 `type=countdown`，附加 `repeat=solar` 或 `repeat=lunar`，`date` 是 1900 至 2100 年内确定月日的公历参照日期。传空字符串取消循环。旧表单省略此字段保留原规则，不能更改循环项目的日期和类型。新增省略 ID，修改保留原 ID。遗漏旧项时必须同时将 ID 列在移除清单中，拒绝跨玩家、重复标识或额外外观字段。保存后旧版无日期副标题让位于默认日期。事务成功返回新版本号，重新获取清单取得新增 ID。同一请求重放幂等，版本冲突返回 409。停用玩家不可写。
+
 ## 腕上星环
 
 运营管理员可操作。写入需要 `requestId`，网络重试复用相同请求体和标识。写入已审计，业务版本冲突返回 409，未知字段或越界配置返回 400。
@@ -333,7 +347,11 @@
 
 ### POST `/api/questions/v1/admin/wearable/{player}/profile` — 保存完整档案
 
-提交 `expectedRevision` 和完整的 `profile`，缺省字段恢复默认。纪念日使用 YYYY-MM-DD 日历日期。副标题可使用头衔、纪念日名称或隐藏。最多 32 条任务雷达，每个任务仅一条，空短语仅在此任务中隐藏雷达。可调整自动同步秒数、经验脉冲时长和反馈开关。字段详见 `backend/contracts/wearable.ts`。
+提交 `expectedRevision` 和完整的 `profile`，缺省字段恢复默认。纪念日独立管理。新版详情通过 `sharedMilestone=true` 标示共享来源，`milestoneType`、`milestoneDate`、`milestoneLabel`、`milestoneRepeat` 仅用于预览，省略或原样回传，修改将返回 409。副标题可使用头衔、纪念日名称或隐藏。最多 32 条任务雷达，每个任务仅一条，空短语仅在此任务中隐藏雷达。可调整自动同步秒数、经验脉冲时长和反馈开关。字段详见 `backend/contracts/wearable.ts`。
+
+可选的 `profile.effects.icons` 包含纪念页 `home`、默认雷达 `radar`、待佩戴 `waiting`、同步 `ready`、回到手机 `pending` 和经验脉冲 `pulse`。任务可在 `profile.radarOverrides[].icon` 单独指定，留空继承默认雷达。同步可继承待佩戴，回到手机可继承同步。未选图时，有纪念天数的首页及经验脉冲只显示原内容，无日期、雷达和觉醒沿用星环。
+
+可选值为 `orbit`、`heart`、`moon`、`rings`、`compass`、`comet`、`planet`、`letter`、`gem`、`bloom`。省略、空字符串及 `null` 清除指定图标。未知键、未知图标或非法类型返回 `400 INVALID_INPUT`。
 
 ### POST `/api/questions/v1/admin/wearable/{player}/schedule` — 新建一次觉醒
 

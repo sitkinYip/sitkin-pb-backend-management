@@ -14,6 +14,7 @@ const mailboxArchive = require(`${__hooks}/lib/mailbox-archive.js`);
 const archiveDates = require(`${__hooks}/lib/archive-dates.js`);
 const invitations = require(`${__hooks}/lib/invitations.js`);
 const minigameLibrary = require(`${__hooks}/lib/minigame-library.js`);
+const milestones = require("./milestones.js");
 const wearable = require(`${__hooks}/lib/wearable.js`);
 const homeLetters = require(`${__hooks}/lib/home-letters.js`);
 function readBody(e) {
@@ -347,6 +348,10 @@ function handle(e, explicitPath) {
     return homeLetters.admin(e, parts.slice(2), readBody);
   }
   const body = method === "GET" || method === "DELETE" ? {} : readBody(e);
+  if (path === "me/milestones" && method === "GET") {
+    e.response.header().set("Cache-Control", "private, no-store");
+    return milestones.mine(e);
+  }
   if (parts[0] === "me" && parts[1] === "wearable") {
     e.response.header().set("Cache-Control", "private, no-store");
     if (parts.length === 2 && method === "GET") return wearable.config(e);
@@ -479,6 +484,8 @@ function handle(e, explicitPath) {
       return accounts.setRole(e, parts[2], body);
     if (path === "admin/audit" && method === "GET") db.actor(e.app, e, true);
     else db.requireOperator(e.app, e);
+    if (parts[1] === "milestones" && [2, 3].includes(parts.length))
+      return milestones.admin(e, parts[2], body);
     if (path === "admin/wearable" && method === "GET") return wearable.players(e.app);
     if (parts[1] === "wearable" && [3, 4].includes(parts.length))
       return wearable.admin(e, parts[2], parts[3], body);

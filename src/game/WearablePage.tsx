@@ -129,12 +129,13 @@ export function WearablePage() {
           (item.status === "disabled" ? " · 已停用" : "") }))} onChange={select} />
       <ErrorNotice error={loadError} retry={() => select(player)} />
       {error && <Alert type="error" showIcon message={error.message} />}
+      {data && !data.sharedMilestone && <Alert showIcon type="warning" message="服务端尚未支持独立纪念日，暂时无法保存腕上档案。" />}
       {data && current && <Tabs key={player + version} items={[
         { key: "profile", label: "腕上档案", children: <WearableProfileEditor
-          key={data.profile.revision} profile={data.profile} rank={data.rank} tasks={tasks}
-          busy={busy || loading || !!loadError} onChange={setDirty}
+          key={data.profile.revision} player={player} profile={data.profile} rank={data.rank} tasks={tasks}
+          busy={busy || loading || !!loadError || !data.sharedMilestone} onChange={setDirty}
           onSave={value => void write("profile", { expectedRevision: data.profile.revision,
-            profile: { ...value, milestoneDate: value.milestoneDate?.format("YYYY-MM-DD") ?? "" } })} /> },
+            profile: value })} /> },
         { key: "activity", label: "觉醒管理", children: <Activities data={data} tasks={tasks}
           busy={busy || loading || !!loadError} onChange={setDraft} onWrite={write} /> },
       ]} />}

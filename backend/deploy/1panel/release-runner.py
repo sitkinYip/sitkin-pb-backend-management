@@ -51,6 +51,14 @@ INPUT_PLAN_SCHEMA = 1
 FROZEN_PLAN_SCHEMA = 2
 DELTA_SCHEMA = 1
 DELTA_VERIFIER = "additive-empty-collections-v1"
+MILESTONE_VERIFIER = "player-milestones-v1"
+MILESTONE_MIGRATIONS = ["1797910000_milestones.js", "1797920000_milestone_repeat.js"]
+MILESTONE_HASHES = {
+    "1797910000_milestones.js": "a90f162b3e21d377ca40a00f8cc653ee7f7febd1086161b4713405aca47d0b19",
+    "1797920000_milestone_repeat.js": "32d756461825ec1c9ec2bcd1dfb67246d2c5f0948d169a760ac37df08d3b292f",
+}
+MILESTONE_DELTA_SHA256 = "54c76710d8686360189449fa6a4438935728e1519cccb0eba08839182b1a4ac7"
+MILESTONE_TABLES = ("game_milestone_calendars", "game_milestones")
 CONTEXT_VERIFIER = "personal-journey-context-v1"
 CONTEXT_MIGRATION = "1795075320_push_personal_journey_notices.js"
 CONTEXT_TABLE = "game_push_notice_contexts"
@@ -590,7 +598,11 @@ def _validate_input_plan(plan, expected_status="pending"):
     _require_exact_keys(migration, ("mode", "newFiles", "verifier"), "plan.migration")
     _require(migration["mode"] in ("required", "none"), "invalid_schema", "Migration mode is invalid.")
     new_files = _require_string_list(migration["newFiles"], "plan.migration.newFiles", _migration_name)
-    _require(migration["verifier"] in (DELTA_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER, DELIVERY_VERIFIER, INVITATION_VERIFIER), "invalid_schema", "Migration verifier is unsupported.")
+    _require(migration["verifier"] in (DELTA_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER, DELIVERY_VERIFIER, INVITATION_VERIFIER, MILESTONE_VERIFIER), "invalid_schema", "Migration verifier is unsupported.")
+    if migration["verifier"] == MILESTONE_VERIFIER or set(MILESTONE_MIGRATIONS).intersection(new_files):
+        _require(migration["verifier"] == MILESTONE_VERIFIER and migration["mode"] == "required"
+                 and source["requiredMigrationFiles"][-1:] == ["1797900000_wearable.js"]
+                 and new_files == MILESTONE_MIGRATIONS, "invalid_schema", "纪念日迁移须从腕上档案基线单独执行。")
     if migration["verifier"] == INVITATION_VERIFIER or INVITATION_MIGRATION in new_files:
         _require(migration["verifier"] == INVITATION_VERIFIER and migration["mode"] == "required"
                  and source["requiredMigrationFiles"][-3:] == DELIVERY_MIGRATIONS
@@ -725,6 +737,11 @@ def _validate_frozen_plan(plan):
     _validate_input_plan(projected, "pending")
     _require(plan["status"] == "ready", "invalid_schema", "Frozen deployment plan status must be ready.")
     _validate_source_manifest(plan["sourceManifest"])
+    if plan["migration"]["verifier"] == MILESTONE_VERIFIER:
+        for name, digest in MILESTONE_HASHES.items():
+            _require([item["sha256"] for item in plan["sourceManifest"]["files"]
+                      if item["path"] == "pb_migrations/" + name] == [digest],
+                     "invalid_schema", "纪念日迁移源码与固定版本不符。")
     if plan["migration"]["verifier"] == INVITATION_VERIFIER:
         _require([item["sha256"] for item in plan["sourceManifest"]["files"]
                   if item["path"] == "pb_migrations/" + INVITATION_MIGRATION] == [INVITATION_MIGRATION_SHA256],
@@ -772,6 +789,11 @@ def _validate_frozen_plan(plan):
 
 
 def _validate_delta(delta, plan):
+    if delta.get("verifier") == MILESTONE_VERIFIER:
+        _require(_sha256_json(delta) == MILESTONE_DELTA_SHA256 and plan["migration"] == {
+            "mode": "required", "verifier": MILESTONE_VERIFIER, "newFiles": MILESTONE_MIGRATIONS,
+        }, "invalid_schema", "纪念日仅可从腕上档案导入到指定的两个私有集合。")
+        return copy.deepcopy(delta)
     if delta.get("verifier") == INVITATION_VERIFIER:
         _require(_sha256_json(delta) == INVITATION_DELTA_SHA256 and plan["migration"] == {
             "mode": "required", "verifier": INVITATION_VERIFIER, "newFiles": [INVITATION_MIGRATION],
@@ -820,6 +842,7 @@ def _validate_delta(delta, plan):
                  "invalid_schema", "Minigame evolution cannot permit any additional schema or migration change.")
     new_files = _require_string_list(delta["newMigrationFiles"], "allowed-delta.newMigrationFiles", _migration_name)
     _require(INVITATION_MIGRATION not in new_files, "invalid_schema", "邀请配置必须使用专属校验器。")
+    _require(set(MILESTONE_MIGRATIONS).isdisjoint(new_files), "invalid_schema", "纪念日必须使用专属校验器。")
     _require(delta["verifier"] == DELIVERY_VERIFIER or not set(new_files).intersection(DELIVERY_MIGRATIONS),
              "invalid_schema", "首页信投放迁移必须使用专属校验器。")
     _require(delta["verifier"] == HOME_LETTER_VERIFIER or not set(new_files).intersection(HOME_LETTER_MIGRATIONS),
@@ -1931,6 +1954,28 @@ def _invitation_counts(connection, tables):
     return dict(zip(("total", "active", "disabled", "invalidBindings"), row))
 
 
+def _milestone_import_matches(connection, tables):
+    # Compare the complete business projection locally. Generated PB IDs, timestamps,
+    # player identities and private labels never have to leave the database worker.
+    if not all(name in tables for name in MILESTONE_TABLES + ("game_wearable_profiles",)):
+        return False
+    calendars = connection.execute(
+        "SELECT player, revision, legacyCaption FROM game_milestone_calendars ORDER BY player")
+    expected = connection.execute(
+        "SELECT player, 1, CASE WHEN milestoneDate = '' THEN milestoneLabel ELSE '' END "
+        "FROM game_wearable_profiles WHERE milestoneDate != '' OR milestoneLabel != '' ORDER BY player")
+    if list(calendars) != list(expected):
+        return False
+    # LEFT JOIN preserves orphan rows so an invalid calendar can never pass silently.
+    dates = connection.execute(
+        "SELECT c.player, m.day, m.label, m.kind, m.enabled, m.position, m.repeat FROM game_milestones m "
+        "LEFT JOIN game_milestone_calendars c ON c.id = m.calendar ORDER BY c.player")
+    originals = connection.execute(
+        "SELECT player, milestoneDate, milestoneLabel, 'anniversary', 1, 0, '' "
+        "FROM game_wearable_profiles WHERE milestoneDate != '' ORDER BY player")
+    return list(dates) == list(originals)
+
+
 def _sqlite_summary(database_path):
     _require(os.path.isfile(database_path) and not os.path.islink(database_path), "database_missing", "The PocketBase database file is missing or unsafe.")
     uri = "file:%s?mode=ro" % urllib.parse.quote(os.path.abspath(database_path), safe="/")
@@ -1985,6 +2030,8 @@ def _sqlite_summary(database_path):
             "invitationCounts": _invitation_counts(connection, tables),
             "invitationEvolution": _invitation_evolution_summary(connection, tables),
         }
+        if all(name in migration_rows for name in MILESTONE_MIGRATIONS):
+            result["milestoneImportMatches"] = _milestone_import_matches(connection, tables)
         result["summarySha256"] = _sha256_json(result)
         return result
     except sqlite3.Error:
@@ -4278,8 +4325,14 @@ def _validate_additive_delta(before, after, delta, planned_new_files, refresh_ta
         _require(after_tables[table] == before_tables[table], "delta_mismatch", "Migration changed an existing business or system table.", {"table": table})
     for table in delta["emptyTables"]:
         _require(table in after_tables and after_tables[table]["rowCount"] == 0, "delta_mismatch", "A table required to be empty is missing or contains records.", {"table": table})
-    for table in actual_new_tables:
-        _require(after_tables[table]["rowCount"] == 0, "delta_mismatch", "A newly added table is not empty.", {"table": table})
+    if delta.get("verifier") == MILESTONE_VERIFIER:
+        _require(_sha256_json(delta) == MILESTONE_DELTA_SHA256 and planned_new_files == MILESTONE_MIGRATIONS
+                 and tuple(actual_new_tables) == MILESTONE_TABLES and "game_wearable_profiles" in before_tables
+                 and after.get("milestoneImportMatches") is True,
+                 "delta_mismatch", "纪念日导入须逐条匹配原有腕上档案。")
+    else:
+        for table in actual_new_tables:
+            _require(after_tables[table]["rowCount"] == 0, "delta_mismatch", "A newly added table is not empty.", {"table": table})
 
     expected_migration_files = sorted(before["migrationFiles"] + planned_new_files)
     _require(expected_migration_files == after["migrationFiles"], "delta_mismatch", "Migration ledger filenames differ from the planned append.")
@@ -4606,6 +4659,9 @@ def _validate_minigame_delta(before, after, delta, planned_new_files):
 
 
 def _validate_migration_delta(before, after, delta, planned_new_files):
+    if delta["verifier"] == MILESTONE_VERIFIER:
+        return _validate_additive_delta(before, after, delta, planned_new_files)
+    _require(set(MILESTONE_MIGRATIONS).isdisjoint(planned_new_files), "delta_mismatch", "纪念日必须使用专属校验器。")
     if delta["verifier"] == INVITATION_VERIFIER:
         return _validate_invitation_delta(before, after, delta, planned_new_files)
     _require(INVITATION_MIGRATION not in planned_new_files, "delta_mismatch", "邀请配置必须使用专属校验器。")
@@ -4687,6 +4743,13 @@ def _equivalent_rehearsed_outcome(rehearsed, production, delta):
     for table in rehearsed["tables"]:
         if table in ("_migrations", "_collections"):
             _require(rehearsed["tables"][table]["rowCount"] == production["tables"][table]["rowCount"], "migration_outcome_mismatch", "Production system table count differs from rehearsal.", {"table": table})
+        elif delta.get("verifier") == MILESTONE_VERIFIER and table in MILESTONE_TABLES:
+            # Only the generated identifiers and creation times differ between copies.
+            _require(_sha256_json(delta) == MILESTONE_DELTA_SHA256
+                     and all(s.get("milestoneImportMatches") is True for s in (rehearsed, production))
+                     and all(rehearsed["tables"][table][k] == production["tables"][table][k]
+                             for k in ("columns", "rowCount")),
+                     "migration_outcome_mismatch", "正式迁移与演练导入的纪念日不一致。")
         elif (invitation_release or delivery_release or home_release) and table == "sqlite_stat1":
             try:
                 stat_tables = (INVITATION_STAT_TABLES if invitation_release else
@@ -4778,6 +4841,10 @@ def _validate_post_switch_structure(baseline, current, delta):
         "Post-switch PocketBase collection definitions differ from the verified baseline.",
     )
     inactive_tables = []
+    if delta.get("verifier") == MILESTONE_VERIFIER:
+        _require(current.get("milestoneImportMatches") is True and
+                 all(current["tables"][name] == baseline["tables"][name] for name in MILESTONE_TABLES),
+                 "activation_detected", "纪念日导入结果在定稿前被改动。")
     for table in delta["emptyTables"]:
         _require(
             table in current["tables"]

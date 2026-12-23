@@ -1,6 +1,7 @@
 const db = require("./db.js");
 const r = require("./rules.js");
 const { only } = require("./extra-validation.js");
+const milestones = require("./milestones.js");
 const profiles = require("./wearable-profile.js");
 const letters = require("./home-letters.js");
 const table = "game_wearable_activations";
@@ -45,7 +46,8 @@ function nextEvent(app, player, instant) {
 function config(e) {
   const app = e.app, player = db.actor(app, e).id, now = Date.now();
   ready(app);
-  const dto = profiles.resolve(app, player, profiles.read(app, player), e.requestInfo().query.assignmentId, now);
+  const dto = profiles.resolve(app, player, profiles.read(app, player), e.requestInfo().query.assignmentId, now,
+    e.requestInfo().query.milestoneTypes === "1", e.requestInfo().query.recurrence === "1");
   if (!dto.enabled) return dto;
   const row = nextEvent(app, player, now);
   if (row) {
@@ -146,8 +148,7 @@ function revoke(app, actor, player, body) {
 
 function players(app) {
   ready(app);
-  return { items: db.all(app, "game_players", "", {}, "account,id")
-    .map(row => db.pick(row, ["account", "displayName", "status"])) };
+  return milestones.players(app);
 }
 
 function detail(app, player) {
@@ -163,7 +164,7 @@ function detail(app, player) {
   const options = db.all(app, "game_home_letters", "template='immersive' && triggerMode='direct' && status='published'", {}, "-updated,id")
     .filter(row => inAudience(row, player)).map(row => db.pick(row, ["title", "startsAt", "endsAt", "frequencyType"]));
   const history = db.all(app, table, "player={:player}", { player }, "-created,-id").map(row => db.pick(row, historyFields));
-  return { player, rank, tasks: Array.from(tasks, task => ({ id: task.id, title: task.title })),
+  return { player, rank, sharedMilestone: true, tasks: Array.from(tasks, task => ({ id: task.id, title: task.title })),
     profile: profiles.read(app, player), letters: options, history };
 }
 

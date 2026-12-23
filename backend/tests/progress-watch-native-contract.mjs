@@ -39,6 +39,8 @@ export async function loadNativeWearableContract(checkout) {
   const load = await nativeModules(checkout);
   return {
     ...load("data/WearConfigDecoder.ets"),
+    ...load("data/MilestoneDecoder.ets"),
     ...load("data/HomeLetterDecoder.ets"),
+    ...load("data/NarrativeDecoder.ets"),
   };
 }

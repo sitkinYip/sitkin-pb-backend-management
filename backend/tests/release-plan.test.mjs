@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import invitationDelta from "../deploy/1panel/allowed-delta.invitation-configuration.json" with { type: "json" };
+import milestoneDelta from "../deploy/1panel/allowed-delta.milestones.json" with { type: "json" };
 import deliveryDelta from "../deploy/1panel/allowed-delta.home-letter-delivery.json" with { type: "json" };
 import homeDelta from "../deploy/1panel/allowed-delta.immersive-home-letters.json" with { type: "json" };
 import path from "node:path";
@@ -537,6 +538,37 @@ test("邀请升级只允许投放基线、固定五列、退役空表和三个�
     return bad;
   });
   checkRunnerCases(plan, invitationDelta, badPlans, badDeltas);
+});
+
+test("纪念日只能在腕上档案后单独导入，校验两端计划和固定私有集合", () => {
+  const plan = planFixture();
+  plan.source.requiredMigrationFiles = readdirSync(new URL("../pb_migrations", import.meta.url))
+    .filter(name => name.endsWith(".js") && name <= "1797900000_wearable.js").sort();
+  plan.migration = { mode: "required", newFiles: milestoneDelta.newMigrationFiles, verifier: milestoneDelta.verifier };
+  assert.deepEqual(validateReleasePlan(plan), plan);
+  assert.deepEqual(validateAllowedDelta(milestoneDelta, plan), milestoneDelta);
+  const invalidPlans = [
+    bad => bad.source.requiredMigrationFiles.pop(),
+    bad => (bad.migration.verifier = emptyDelta.verifier),
+    bad => (bad.migration.mode = "none"),
+    bad => bad.migration.newFiles.pop(),
+    bad => bad.migration.newFiles.shift(),
+    bad => bad.migration.newFiles.push("1797910001_extra.js"),
+  ].map(change => {
+    const bad = structuredClone(plan);
+    change(bad);
+    assert.throws(() => validateReleasePlan(bad));
+    return bad;
+  });
+  const { importFrom, ...generic } = milestoneDelta;
+  assert.equal(importFrom, "game_wearable_profiles");
+  const invalid = [
+    { ...milestoneDelta, importFrom: "game_players" },
+    { ...milestoneDelta, newCollections: [] },
+    { ...generic, verifier: emptyDelta.verifier, emptyTables: generic.newCollections.map(item => item.name) },
+  ];
+  for (const bad of invalid) assert.throws(() => validateAllowedDelta(bad));
+  checkRunnerCases(plan, milestoneDelta, invalidPlans, invalid);
 });
 
 function checkRunnerCases(plan, delta, invalidPlans, invalid) {

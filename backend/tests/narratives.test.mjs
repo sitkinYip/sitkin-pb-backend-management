@@ -90,3 +90,31 @@ test("腕上共振短句跟随剧情保存，留空移除，过长或多行拒�
   assert.throws(() => save("星\n空"));
   assert.equal(payload("bless", { phrases: [{ text: "星" }], wearableLine: "星" }).wearableLine, "星");
 });
+
+test("星环颜色可独立于图标设置，自动配色与无短句均不存色值", () => {
+  for (const kind of ["letter", "bless"]) {
+    const make = (wearableHaloColor, wearableLine = "星海", wearableIcon) =>
+      payload(kind, { variant: "modern", paragraphs, phrases: [{ text: "星" }], wearableLine, wearableIcon, wearableHaloColor });
+    assert.equal(make("#12bedC").wearableHaloColor, "#12BEDC");
+    assert.equal(make("#000000", "同行", "moon").wearableHaloColor, "#000000");
+    assert.equal(make("#FFFFFF", "同行", "heart").wearableIcon, "heart");
+    assert.deepEqual(make("#92BCEA", ""), make(undefined, ""));
+    for (const value of [null, "", undefined]) assert.ok(!Object.hasOwn(make(value), "wearableHaloColor"));
+    for (const value of [false, 0, {}, ["#123456"], "#fff", "FF0000", "#12345678", "#123456\n", "var(--c)", "#1g2345"])
+      assert.throws(() => make(value), { businessCode: "INVALID_INPUT" });
+  }
+});
+
+test("信件和祝福都只接受内置的共振图标，缺省不改变原有内容", () => {
+  for (const kind of ["letter", "bless"]) {
+    const make = (wearableIcon, wearableLine = "星海") =>
+      payload(kind, { variant: "modern", paragraphs, phrases: [{ text: "星" }], wearableLine, wearableIcon });
+    for (const icon of ["orbit", "heart", "moon", "rings", "compass", "comet", "planet", "letter", "gem", "bloom"]) {
+      assert.equal(make(icon).wearableIcon, icon);
+      assert.deepEqual(make(icon, ""), make(undefined, ""));
+    }
+    for (const value of [null, "", undefined]) assert.ok(!Object.hasOwn(make(value), "wearableIcon"));
+    for (const value of [true, 23, {}, ["moon"], "../file", "https://example.test/icon.png", "unknown"])
+      assert.throws(() => make(value), { businessCode: "INVALID_INPUT" });
+  }
+});

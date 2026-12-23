@@ -1,4 +1,5 @@
 import { SessionPreview } from "./preview/SessionPreview";
+import { WearStoryFields } from "./components/WearStoryFields";
 import { LivePreview } from "./preview/LivePreview";
 import { AdminTable, EditorDrawer, Field, PageCard } from "./ui";
 import { createRequestId } from "./request-id";
@@ -1898,6 +1899,8 @@ function NarrativeEditor({ catalog, refresh }: EditorProps) {
           onFinish={async (values) => {
             if (readOnly) return;
             const payload = { ...values.payload };
+            if (!payload.wearableLine?.trim() || !payload.wearableIcon) delete payload.wearableIcon;
+            if (!payload.wearableLine?.trim() || !payload.wearableHaloColor) delete payload.wearableHaloColor;
             if (values.kind === "letter")
               payload.coverMeta = cleanLetterCoverMeta(
                 form.getFieldValue(["payload", "coverMeta"]),
@@ -1923,10 +1926,7 @@ function NarrativeEditor({ catalog, refresh }: EditorProps) {
               ]}
             />
           </Field>
-          <Field name={["payload", "wearableLine"]} label="腕上共振短句"
-            extra="进入这段已解锁的剧情时同步至手表。留空关闭共振。">
-            <Input maxLength={16} showCount allowClear />
-          </Field>
+          <WearStoryFields form={form} />
           <Field name={["payload", "mainAudioUrl"]} label="背景音乐">
             <AlistMediaInput type="audio" />
           </Field>

@@ -97,6 +97,10 @@ test("后端全量业务接口均已在 docs/api/ 文档中登记覆盖", async 
     "POST /api/questions/maintenance/admin-owner",
 
     "GET /api/questions/v1/me",
+    "GET /api/questions/v1/me/milestones",
+    "GET /api/questions/v1/admin/milestones",
+    "GET /api/questions/v1/admin/milestones/{player}",
+    "POST /api/questions/v1/admin/milestones/{player}",
     "GET /api/questions/v1/me/wearable",
     "POST /api/questions/v1/me/wearable/{id}/trigger",
     "POST /api/questions/v1/me/wearable/{id}/presented",

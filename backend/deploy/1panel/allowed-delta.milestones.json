@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "verifier": "player-milestones-v1",
+  "newMigrationFiles": [
+    "1797910000_milestones.js",
+    "1797920000_milestone_repeat.js"
+  ],
+  "newCollections": [
+    {
+      "name": "game_milestone_calendars",
+      "requirePrivate": true
+    },
+    {
+      "name": "game_milestones",
+      "requirePrivate": true
+    }
+  ],
+  "newSchemaObjects": [
+    {
+      "type": "index",
+      "name": "idx_milestone_calendar_player",
+      "table": "game_milestone_calendars"
+    },
+    {
+      "type": "index",
+      "name": "idx_milestones_order",
+      "table": "game_milestones"
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_game_milestone_calendars_1",
+      "table": "game_milestone_calendars"
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_game_milestones_1",
+      "table": "game_milestones"
+    },
+    {
+      "type": "table",
+      "name": "game_milestone_calendars",
+      "table": "game_milestone_calendars"
+    },
+    {
+      "type": "table",
+      "name": "game_milestones",
+      "table": "game_milestones"
+    }
+  ],
+  "emptyTables": [],
+  "importFrom": "game_wearable_profiles"
+}

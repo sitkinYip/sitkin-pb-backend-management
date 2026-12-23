@@ -254,6 +254,8 @@ test(
                 "game_archive_dates",
                 "game_wearable_profiles",
                 "game_wearable_activations",
+                "game_milestones",
+                "game_milestone_calendars",
               ].includes(row.name),
           ),
           expected,
@@ -287,6 +289,8 @@ test(
           "game_archive_dates",
           "game_wearable_profiles",
           "game_wearable_activations",
+          "game_milestones",
+          "game_milestone_calendars",
         ]) {
           const collection = afterSchema.find((row) => row.name === name);
           assert(collection);

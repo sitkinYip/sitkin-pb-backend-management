@@ -154,7 +154,9 @@
 | `title` | `string` | 是 | 标题（1～200 字符） |
 | `payload` | `object` | 是 | `letter` 须含 `variant`（`modern`/`classical`/`magic`/`aurora`/`editorial`/`celestial`/`celadon`/`nocturne`/`postmark`）、非空 `paragraphs`（每段含 `content`、`align`、`delayMs`、`audioUrl`）及可选 `description`、`hintText`、`backgroundImages`、`pageBackgroundUrl`、`coverImageUrl`、`coverMeta`、`mainAudioUrl`、`typingSpeedMs`；`bless` 须含非空 `phrases` 及可选 `closingLines`、`mainAudioUrl` |
 
-信件和祝福均可填写 `payload.wearableLine`，单行文本，最长 16 字符。省略、传 `null` 或留空会清除短句。超长或多行返回 `400 INVALID_INPUT`。短句只随已授权的剧情下发。
+信件和祝福均可填写 `payload.wearableLine`，单行文本，最长 16 字符。省略、传 `null` 或留空会清除短句。超长或多行返回 `400 INVALID_INPUT`。短句只随已授权的剧情下发。可选的 `payload.wearableIcon` 接受 `orbit`（星环）、`heart`（心意）、`moon`（星月）、`rings`（双环）、`compass`（星罗盘）、`comet`（流星）、`planet`（行星）、`letter`（星笺）、`gem`（晶石）、`bloom`（花信）。省略、传 `null` 或空字符串保留纯文字，清空短句会同时清除图标。其他值返回 `400 INVALID_INPUT`。
+
+可选的 `payload.wearableHaloColor` 指定表盘边缘的外环色，格式为 `#RRGGBB`，大小写均可，保存为大写。指定颜色不要求图标。省略、传 `null` 或空字符串恢复自动配色，清空短句会移除色值。简写、带透明度、其他格式或非字符串值返回 `400 INVALID_INPUT`。
 
 信件的 `payload.hintText` 为可选字符串，最长 200 字符。省略、传 `null` 或留空（含纯空白）时，`modern`、`classical`、`magic` 保存为「点击开启信件」，其余六种样式保存为 `""`，由玩家端按样式显示默认提示。后六种样式的非空提示按原文保存。
 

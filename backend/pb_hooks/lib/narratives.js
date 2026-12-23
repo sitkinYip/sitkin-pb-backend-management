@@ -43,8 +43,15 @@ function openingHint(variant, value) {
 
 function payload(kind, input) {
   const p = r.object(input, "叙事内容");
-  const wearableLine = require("./wearable-profile.js").singleLine(p.wearableLine, "腕上共振短句", 16);
+  const wearable = require("./wearable-profile.js");
+  const wearableLine = wearable.singleLine(p.wearableLine, "腕上共振短句", 16);
+  const wearableIcon = wearable.optionalIcon(p.wearableIcon);
+  const halo = p.wearableHaloColor ?? "";
+  if (halo !== "" && (typeof halo !== "string" || !/^#[0-9a-fA-F]{6}$/.test(halo)))
+    r.fail("INVALID_INPUT", "腕上外环颜色应为 # 加六位十六进制色值");
   const companion = wearableLine ? { wearableLine } : {};
+  if (wearableLine && wearableIcon) companion.wearableIcon = wearableIcon;
+  if (wearableLine && halo) companion.wearableHaloColor = halo.toUpperCase();
   const mainAudioUrl = r.safeUrl(p.mainAudioUrl || "");
   if (kind === "letter") {
     if (!letterVariants.includes(p.variant))

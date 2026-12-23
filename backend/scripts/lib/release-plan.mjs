@@ -16,6 +16,9 @@ export const HOME_LETTER_VERIFIER = "immersive-home-letters-v2";
 export const HOME_LETTER_MIGRATION = "1797292800_immersive_home_letters.js";
 const homeLetterMigrations = [HOME_LETTER_MIGRATION, "1797292900_player_auth_token_30d.js"];
 const INVITATION_VERIFIER = "invitation-configuration-v1";
+const MILESTONE_VERIFIER = "player-milestones-v1";
+const MILESTONE_MIGRATIONS = ["1797910000_milestones.js", "1797920000_milestone_repeat.js"];
+const MILESTONE_DELTA_SHA256 = "54c76710d8686360189449fa6a4438935728e1519cccb0eba08839182b1a4ac7";
 const INVITATION_MIGRATION = "1797380300_invitation_configuration.js";
 // Canonical allowed-delta.invitation-configuration.json. This one exact profile
 // adds a non-collection table and triggers on two existing private collections.
@@ -433,8 +436,14 @@ function validateMigration(value, source, options) {
   // v1 remains readable with its own frozen executor for incident status only.
   const delivery = value.verifier === DELIVERY_VERIFIER ||
     (options.frozenStatus === true && value.verifier === "home-letter-delivery-v1");
-  if (!delivery && ![INVITATION_VERIFIER, RELEASE_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER].includes(value.verifier))
+  if (!delivery && ![MILESTONE_VERIFIER, INVITATION_VERIFIER, RELEASE_VERIFIER, CONTEXT_VERIFIER, MINIGAME_VERIFIER, HOME_LETTER_VERIFIER].includes(value.verifier))
     fail("plan.migration.verifier", "unsupported verifier");
+  if (value.verifier === MILESTONE_VERIFIER || MILESTONE_MIGRATIONS.some(name => value.newFiles.includes(name))) {
+    if (value.verifier !== MILESTONE_VERIFIER || value.mode !== "required" ||
+        source.requiredMigrationFiles.at(-1) !== "1797900000_wearable.js" ||
+        canonicalJson(value.newFiles) !== canonicalJson(MILESTONE_MIGRATIONS))
+      fail("plan.migration", "纪念日迁移须从腕上档案基线单独执行");
+  }
   if (value.verifier === INVITATION_VERIFIER || value.newFiles.includes(INVITATION_MIGRATION)) {
     if (value.verifier !== INVITATION_VERIFIER || value.mode !== "required" ||
         JSON.stringify(source.requiredMigrationFiles.slice(-3)) !== JSON.stringify(deliveryMigrations) ||
@@ -552,6 +561,13 @@ export function validateReleasePlan(value, options = {}) {
 }
 
 export function validateAllowedDelta(value, plan) {
+  if (value.verifier === MILESTONE_VERIFIER) {
+    if (digestBytes(canonicalJson(value)) !== MILESTONE_DELTA_SHA256 ||
+        (plan && (plan.migration.verifier !== MILESTONE_VERIFIER || plan.migration.mode !== "required" ||
+          canonicalJson(plan.migration.newFiles) !== canonicalJson(MILESTONE_MIGRATIONS))))
+      fail("allowedDelta", "纪念日仅可从腕上档案导入到指定的两个私有集合");
+    return structuredClone(value);
+  }
   if (value.verifier === INVITATION_VERIFIER) {
     if (digestBytes(canonicalJson(value)) !== INVITATION_DELTA_SHA256 ||
         (plan && (plan.migration.verifier !== INVITATION_VERIFIER || plan.migration.mode !== "required" ||
@@ -604,6 +620,8 @@ export function validateAllowedDelta(value, plan) {
     value.newMigrationFiles,
     "allowedDelta.newMigrationFiles",
   );
+  if (MILESTONE_MIGRATIONS.some(name => newMigrationFiles.includes(name)))
+    fail("allowedDelta.verifier", "纪念日迁移须使用专属校验器");
   if (newMigrationFiles.includes(INVITATION_MIGRATION))
     fail("allowedDelta.verifier", "邀请配置迁移必须使用专属校验器");
   if (value.verifier !== DELIVERY_VERIFIER && newMigrationFiles.some((name) => deliveryMigrations.includes(name)))

@@ -1,12 +1,22 @@
 const db = require("./db.js");
 const r = require("./rules.js");
 const { only } = require("./extra-validation.js");
+const { annualTarget } = require("./recurrence.js");
+const milestones = require("./milestones.js");
 const table = "game_wearable_profiles";
 const defaults = { autoSeconds: 8, pulseMs: 1800, pulse: true, finale: true, vibration: true };
-const fields = ["status", "captionMode", "milestoneDate", "milestoneLabel", "radarLabel", "radarTone"];
+const fields = ["status", "captionMode", "radarLabel", "radarTone"];
 const tones = ["idle", "aurora", "amethyst", "gold"];
+const iconNames = ["orbit", "heart", "moon", "rings", "compass", "comet", "planet", "letter", "gem", "bloom"];
+const iconScenes = ["home", "radar", "waiting", "ready", "pending", "pulse"];
 
 function invalid(message) { r.fail("INVALID_INPUT", message); }
+
+function optionalIcon(value) {
+  if (value == null || value === "") return "";
+  if (!iconNames.includes(value)) invalid("请选择支持的腕上图标");
+  return value;
+}
 
 function singleLine(value, name, max) {
   const text = r.text(value ?? "", name, max, false);
@@ -23,8 +33,18 @@ function task(app, player, id, now) {
 }
 
 function effects(input) {
-  only(input, Object.keys(defaults), "反馈设置");
+  only(input, [...Object.keys(defaults), "icons"], "反馈设置");
   const value = { ...defaults, ...input };
+  delete value.icons;
+  if (input.icons != null) {
+    only(input.icons, iconScenes, "场景图标");
+    const icons = {};
+    for (const scene of iconScenes) {
+      const icon = optionalIcon(input.icons[scene]);
+      if (icon) icons[scene] = icon;
+    }
+    if (Object.keys(icons).length) value.icons = icons;
+  }
   if (value.autoSeconds !== 0) r.integer(value.autoSeconds, "自动同步秒数", 3, 30);
   r.integer(value.pulseMs, "脉冲时长", 800, 4000);
   for (const key of ["vibration", "pulse", "finale"])
@@ -32,39 +52,43 @@ function effects(input) {
   return value;
 }
 
-function validate(app, player, input) {
-  only(input, [...fields, "radarOverrides", "effects"], "腕上档案");
+function validate(app, player, input, current) {
+  only(input, [...fields, "milestoneDate", "milestoneLabel", "milestoneType", "milestoneRepeat", "radarOverrides", "effects"], "腕上档案");
   const status = input.status ?? "active", captionMode = input.captionMode ?? "rank";
   if (!["active", "disabled"].includes(status) || !["rank", "label", "hidden"].includes(captionMode))
     invalid("档案状态或纪念页副标题无效");
-  const milestoneDate = singleLine(input.milestoneDate, "纪念日", 10);
-  if (milestoneDate && (!/^\d{4}-\d{2}-\d{2}$/.test(milestoneDate) || milestoneDate.startsWith("0000") ||
-      !Number.isFinite(Date.parse(milestoneDate + "T00:00:00Z")) ||
-      new Date(milestoneDate + "T00:00:00Z").toISOString().slice(0, 10) !== milestoneDate))
-    invalid("请填写真实的日历日期");
-  const milestoneLabel = singleLine(input.milestoneLabel, "纪念日名称", 8);
-  if (captionMode === "label" && !milestoneLabel) invalid("请填写纪念日名称");
+  // Old forms post their entire snapshot. Accept an echo, never a stale overwrite.
+  if ((input.milestoneRepeat !== undefined && input.milestoneRepeat !== current.milestoneRepeat) ||
+      (input.milestoneType !== undefined && input.milestoneType !== current.milestoneType) ||
+      (input.milestoneDate !== undefined && milestones.validateDate(input.milestoneDate) !== current.milestoneDate) ||
+      (input.milestoneLabel !== undefined && input.milestoneLabel !== current.milestoneLabel))
+    r.fail("EDIT_CONFLICT", "纪念日已独立管理，请刷新后到纪念日页面修改", 409);
+  if (captionMode === "label" && !current.milestoneLabel) invalid("请先在纪念日页面填写名称");
   const radarLabel = singleLine(input.radarLabel, "雷达短语", 8);
   const radarTone = input.radarTone ?? "idle";
   if (!tones.includes(radarTone)) invalid("雷达颜色无效");
   const seen = new Set();
   const radarOverrides = r.list(input.radarOverrides ?? [], "任务雷达", 32).map((item) => {
-    only(item, ["assignment", "tone", "label"], "任务雷达");
+    only(item, ["assignment", "tone", "label", "icon"], "任务雷达");
     const assignment = r.text(item.assignment, "任务", 100);
     if (seen.has(assignment) || !tones.includes(item.tone)) invalid("请检查任务重复及雷达颜色");
     if (!task(app, player, assignment, Date.now())) invalid("请选择此玩家的有效任务");
     seen.add(assignment);
-    return { assignment, tone: item.tone, label: singleLine(item.label, "任务短语", 8) };
+    const icon = optionalIcon(item.icon);
+    return { assignment, tone: item.tone, label: singleLine(item.label, "任务短语", 8), ...(icon ? { icon } : {}) };
   });
-  return { status, captionMode, milestoneDate, milestoneLabel, radarLabel, radarTone, radarOverrides,
+  return { status, captionMode, radarLabel, radarTone, radarOverrides,
     effects: effects(input.effects ?? {}) };
 }
 
 function read(app, player) {
   const row = db.maybe(app, table, "player={:player}", { player });
-  if (!row) return { ...validate(app, player, {}), revision: 0 };
+  const { date, label, type, repeat } = milestones.primary(app, player);
+  const projected = { milestoneDate: date, milestoneLabel: label, milestoneType: type, ...(repeat ? { milestoneRepeat: repeat } : {}) };
+  if (!row) return { ...validate(app, player, {}, projected), ...projected, revision: 0 };
   const value = db.pick(row, fields, ["effects", "radarOverrides"]);
-  return { ...value, effects: { ...defaults, ...value.effects }, radarOverrides: value.radarOverrides || [],
+  if (!label && value.captionMode === "label") value.captionMode = "rank";
+  return { ...value, ...projected, effects: { ...defaults, ...value.effects }, radarOverrides: value.radarOverrides || [],
     revision: row.getInt("revision") };
 }
 
@@ -73,7 +97,7 @@ function save(app, actor, player, body) {
   const current = read(app, player);
   if (r.integer(body.expectedRevision, "档案版本") !== current.revision)
     r.fail("EDIT_CONFLICT", "档案已更新，请刷新后重试", 409);
-  const next = validate(app, player, body.profile);
+  const next = validate(app, player, body.profile, current);
   const values = { ...next, revision: current.revision + 1 };
   let row;
   if (!current.id) row = db.create(app, table, { player, ...values });
@@ -88,19 +112,27 @@ function save(app, actor, player, body) {
   return { id: row.id, revision: values.revision };
 }
 
-function resolve(app, player, profile, assignment, now) {
+function resolve(app, player, profile, assignment, now, typedDates, recurrence) {
   const dto = { v: 1, player, enabled: profile.status === "active" };
   if (!dto.enabled) return dto;
   dto.captionMode = profile.captionMode;
   dto.effects = profile.effects;
-  dto.milestone = { date: profile.milestoneDate, label: profile.milestoneLabel };
+  const countdown = profile.milestoneType === "countdown";
+  dto.milestone = { date: countdown && !typedDates ? "" : profile.milestoneDate, label: profile.milestoneLabel };
+  if (typedDates) dto.milestone.type = profile.milestoneType;
+  if (typedDates && profile.milestoneRepeat) {
+    if (recurrence) dto.milestone.repeat = profile.milestoneRepeat;
+    else dto.milestone.date = annualTarget(profile.milestoneDate, profile.milestoneRepeat, now);
+  }
   const overrides = profile.radarOverrides;
   const selected = assignment && Array.isArray(overrides) &&
     overrides.find(item => item && item.assignment === assignment);
-  dto.radar = selected && task(app, player, assignment, now)
-    ? { label: selected.label, tone: selected.tone }
+  const override = selected && task(app, player, assignment, now) ? selected : null;
+  dto.radar = override ? { label: override.label, tone: override.tone }
     : { label: profile.radarLabel, tone: profile.radarTone };
+  const icon = override?.icon || profile.effects.icons?.radar;
+  if (icon) dto.radar.icon = icon;
   return dto;
 }
 
-module.exports = { table, read, save, resolve, task, singleLine };
+module.exports = { table, read, save, resolve, task, singleLine, optionalIcon };

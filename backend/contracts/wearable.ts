@@ -1,4 +1,8 @@
-// Standalone companion contract. The game and web player DTOs are unchanged.
+import type { AnnualRepeat } from "../../shared/recurrence";
+import type { MilestonePlayers, MilestoneType } from "./milestones";
+export type WearableIcon = "orbit" | "heart" | "moon" | "rings" | "compass" | "comet" | "planet" | "letter" | "gem" | "bloom";
+export type WearableIconScene = "home" | "radar" | "waiting" | "ready" | "pending" | "pulse";
+export type WearableIcons = Partial<Record<WearableIconScene, WearableIcon>>;
 export type WearableTone = "idle" | "aurora" | "amethyst" | "gold";
 export type WearableCaption = "rank" | "label" | "hidden";
 export interface WearableEffects {
@@ -7,8 +11,9 @@ export interface WearableEffects {
   pulse: boolean;
   finale: boolean;
   vibration: boolean;
+  icons?: WearableIcons;
 }
-export interface WearableRadar { tone: WearableTone; label: string }
+export interface WearableRadar { tone: WearableTone; label: string; icon?: WearableIcon }
 export interface WearableSnapshot {
   v: 1;
   player: string;
@@ -16,7 +21,7 @@ export interface WearableSnapshot {
   refreshSeconds?: number;
   captionMode?: WearableCaption;
   effects?: WearableEffects;
-  milestone?: { date: string; label: string };
+  milestone?: { date: string; label: string; type?: MilestoneType; repeat?: AnnualRepeat };
   radar?: WearableRadar;
   awakening?: { key: string; letterId: string; assignmentId: string };
 }
@@ -24,6 +29,8 @@ export interface WearableProfile {
   revision: number;
   status: "active" | "disabled";
   captionMode: WearableCaption;
+  milestoneType: MilestoneType;
+  milestoneRepeat?: AnnualRepeat;
   milestoneDate: string;
   milestoneLabel: string;
   radarLabel: string;
@@ -42,10 +49,9 @@ export interface WearableActivity {
   presentedAt: string;
   revision: number;
 }
-export interface WearablePlayers {
-  items: { id: string; account: string; displayName: string; status: "active" | "disabled" }[];
-}
+export type WearablePlayers = MilestonePlayers;
 export interface AdminWearable {
+  sharedMilestone?: true;
   rank: string;
   tasks: { id: string; title: string }[];
   player: string;

@@ -293,13 +293,25 @@
 
 - 无权查看、场次已下线或无符合条件组合线索时返回 `404 NOT_FOUND`。
 
+## 纪念日
+
+### GET `/api/questions/v1/me/milestones` — 获取我的纪念日与倒数日
+
+已登录且完成改密的本人可读。无需穿戴设备、蓝牙权限或启用腕上联动。返回 `v=1`、`player`、`defaultId` 和按后台顺序排列的 `items`，只包含启用日期。每条包含稳定 `id`、`type`、`label`、`date`。第一条为默认项，无数据时返回空数组和空字符串。日期按北京时间自然日解释。未来显示剩余天数，`anniversary` 当天开始第 1 天，`countdown` 当天为今天，过后显示已过天数。该接口不接收玩家标识和外观参数，响应禁止缓存。
+
+支持年度倒数时附加 `?recurrence=1`。此时 `countdown` 可含 `repeat=solar`（每年公历）或 `repeat=lunar`（每年农历），`date` 为原始参照公历日期，范围 1900 至 2100 年。按北京时间，目标日显示当天文案，次日起倒数到下一次。短月取月末，闰月缺少时取对应普通月。无循环字段沿用一次性语义。未声明支持的请求只得到当前目标公历日期，不含循环字段。
+
 ## 腕上星环
 
 需登录的有效玩家且已完成初次改密。手机仅在玩家主动启用联动后请求。响应禁止缓存。手表不持有登录会话、信件或任务标识。
 
 ### GET `/api/questions/v1/me/wearable` — 同步腕上档案
 
-可选查询参数 `assignmentId` 仅用于服务器核对此玩家的任务雷达。返回 `v=1`、`player` 和 `enabled`。停用时清空表端快照。启用时可带纪念日 `milestone`、副标题 `captionMode`、雷达 `radar`、反馈 `effects`、下次刷新秒数 `refreshSeconds` 和当前可用的 `awakening`。无档案时使用默认值。共振短句 `payload.wearableLine` 随已授权的剧情内容返回。不会提前下发未解锁剧情。
+查询参数 `milestoneTypes=1` 返回默认项的 `milestone.type` 并允许倒数日。同时传 `recurrence=1` 时按纪念日接口约定返回 `milestone.repeat` 和原始日期。旧请求遇到倒数日会收到空日期，避免误计。可选查询参数 `assignmentId` 仅用于服务器核对此玩家的任务雷达。返回 `v=1`、`player` 和 `enabled`。停用时清空表端快照。启用时可带纪念日 `milestone`、副标题 `captionMode`、雷达 `radar`、反馈 `effects`、下次刷新秒数 `refreshSeconds` 和当前可用的 `awakening`。无档案时使用默认值。共振短句 `payload.wearableLine` 和可选图标 `payload.wearableIcon` 随已授权的剧情内容返回。图标缺省或不支持时按原样显示文字。不会提前下发未解锁剧情。
+
+剧情的可选 `payload.wearableHaloColor` 为 `#RRGGBB` 格式的表盘外环色，有短句时才会返回。缺省或无法识别时按图标自动配色，无图标时沿用原有金环。
+
+可选的 `effects.icons` 携带已指定的纪念页、默认雷达、待佩戴、同步、回到手机和经验图标。优先使用 `radar.icon`，服务端已核对当前玩家与任务并应用对应覆盖。缺省或无法识别的单项回退到默认图标，不影响其余字段。支持的标识见[腕上档案](07-admin-operations-and-rewards.md#腕上星环)。
 
 ### POST `/api/questions/v1/me/wearable/{id}/trigger` — 领取本次觉醒信件
 

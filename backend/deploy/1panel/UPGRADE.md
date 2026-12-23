@@ -14,7 +14,7 @@
 | 核验项 | 值 |
 | --- | --- |
 | 源镜像配置 | `sha256:538c61e79a1d92b20c61b32ec4b0af0dd1b39ba6177abf5f79eb822be7dd1037` |
-| 目标镜像配置 | `sha256:e4181ed59e6627cb352230237be6c5a7ca04fc00ecda1c138232ac45cc789b16` |
+| 目标镜像配置 | `sha256:346df40729d2c4c825e3b392453abad8bb97b0bd0c8cf5956d96d365e4274362` |
 | 源 Compose 与原根清单对应摘要 | `b451c14cffec3242acde794af7972d61f583c4babfabfadd7a993ccb0bd41cd0` |
 | 根 release.json | `5f76965425fd61daae8e00befe4dbcd2fb9fa1b27419a79082e345915a6459ff` |
 | 原账本 | `849594d075319ad63002ddc04aaaad892f4213f63ef0cdd6100585aa0502c601` |

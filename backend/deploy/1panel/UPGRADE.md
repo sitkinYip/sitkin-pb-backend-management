@@ -1,11 +1,13 @@
 # 独立纪念日与年度倒数增量升级操作单
 
-<!-- release-status: pending -->
+<!-- release-status: completed -->
 <!-- release-id: milestones-20261223 -->
 <!-- source-image: questions-pocketbase:0.40.1-wearable-20261222-amd64 -->
 <!-- target-image: questions-pocketbase:0.40.1-milestones-20261223-amd64 -->
 
-**待执行。** 2026-12-23 用户要求先推送本轮代码，随即发布后台。仅维护 `questions-game-v1`，包含完整停服备份、恢复副本验证、两项前向迁移、切换、只读验收和定稿。管理网页随后的 `main` 推送生效。手机和手表应用独立分发。不执行生产表单写入、投放或通知。
+**已完成，不可复用。** 2026-12-23 13:18:34 +08:00，后端已定稿为 `recorded` revision 15。原始操作单保存在冻结发布包和提交 `09a7199` 中。
+
+2026-12-23 用户要求先推送本轮代码，随即发布后台。仅维护 `questions-game-v1`，包含完整停服备份、恢复副本验证、两项前向迁移、切换、只读验收和定稿。管理网页随后的 `main` 推送生效。手机和手表应用独立分发。不执行生产表单写入、投放或通知。
 
 ## 已核对的版本
 

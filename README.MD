@@ -80,6 +80,8 @@ pnpm build                        # 生成 dist/，无需 Docker
 
 2026-12-22 17:41:01 +08:00，腕上星环后端 `wearable-20261222` 定稿为 `recorded` revision 15。后端核验后已发布[管理入口](https://vae.sitkin.top/wearable)。服务端档案默认启用，读取不建行。未创建活动或改写玩家档案。 [配置说明](docs/wearable.md) · [生产发布记录](docs/wearable-deployment-20261222.md)
 
+2026-12-23 13:18:34 +08:00，独立纪念日后端 `milestones-20261223` 已定稿为 `recorded` revision 15。[纪念日](https://vae.sitkin.top/milestones)和[腕上星环](https://vae.sitkin.top/wearable)已发布，支持按玩家配置日期、公历与农历年度倒数、图标和配色。无额外全局开关。 [配置说明](docs/milestones.md) · [生产发布记录](docs/milestones-deployment-20261223.md)
+
 ## 后端源码与可选验收
 
 `backend/` 是线上后端的可维护源码，包含数据库迁移、服务端判题/经验/奖品逻辑、协议和测试，不能当作临时数据删除。

@@ -32,7 +32,7 @@
       "projectId": "101653523865742064",
       "secretHostPath": "/opt/1panel/secrets/questions-game-v1/starward-harmony-push.json",
       "secretContainerPath": "/run/secrets/starward-harmony-push.json",
-      "recordedComposeSha256": "f775fa21d9fd340ad41f9e899c321eb0052d220a02d859b4d7cd0401ebda9485"
+      "recordedComposeSha256": "b451c14cffec3242acde794af7972d61f583c4babfabfadd7a993ccb0bd41cd0"
     }
   },
   "source": {
